@@ -33,10 +33,11 @@ jobs:
           gradle-version: '8.9'
 
       - name: Extract project
-        unzip -o DigitalSaathiAndroid_v1_FIXED.zip
+        run: unzip -o DigitalSaathiAndroid_v1_FIXED.zip
 
       - name: Build APK
         run: gradle -p DigitalSaathiAndroid assembleDebug
+
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
