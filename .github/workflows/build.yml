@@ -33,7 +33,7 @@ jobs:
           gradle-version: '8.9'
 
       - name: Extract project
-        run: unzip -o DigitalSaathiAndroid_v1.zip
+        unzip -o DigitalSaathiAndroid_v1_FIXED.zip
 
       - name: Build APK
         run: gradle -p DigitalSaathiAndroid assembleDebug
