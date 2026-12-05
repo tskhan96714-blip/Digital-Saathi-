@@ -587,6 +587,22 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                             selectedPreview?.let { Image(it.asImageBitmap(), "चुनी गई फोटो का Preview", Modifier.fillMaxWidth().heightIn(max = 240.dp), contentScale = ContentScale.Fit) }
                         }
                     }
+                    if (aiBusy || status.contains("AI") || status.contains("मॉडल")) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = if (aiBusy) Color(0xFFE8F1FF) else Color(0xFFEAF7EE))
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (aiBusy) CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                                else Icon(Icons.Default.Info, null, tint = Navy)
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (aiBusy) "AI काम चल रहा है" else "AI की स्थिति", color = Navy, fontWeight = FontWeight.Bold)
+                                    Text(status, color = Navy, fontSize = 13.sp)
+                                    if (aiBusy) Text("ऐप खुला रखें। पहली बार मॉडल डाउनलोड होने में समय लग सकता है।", color = Color.DarkGray, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
                     Text("AI Photo Enhance और Upscale (पहली बार मॉडल डाउनलोड करने के लिए इंटरनेट चाहिए; उसके बाद ऑफलाइन चलेगा)", color = Navy, fontWeight = FontWeight.Bold)
                     Button(onClick = {
                         val original = selectedPreview
