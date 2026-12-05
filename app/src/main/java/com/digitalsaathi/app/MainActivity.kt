@@ -244,16 +244,33 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
     var photoRotation by remember { mutableIntStateOf(0) }
     var decodedQr by remember { mutableStateOf("") }
     var pdfUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        chosenUri = uri
-        status = if (uri != null) "फोटो चुन ली गई है। अब नीचे उपलब्ध काम चुनें।" else "कोई फोटो नहीं चुनी गई।"
+    var selectedPreview by remember { mutableStateOf<Bitmap?>(null) }
+    fun persistRead(uri: Uri?) {
+        if (uri != null) try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
     }
-    val multiImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+    fun displayName(uri: Uri): String {
+        var name = uri.lastPathSegment ?: "चुनी गई फाइल"
+        try {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) name = c.getString(0) ?: name
+            }
+        } catch (_: Exception) { }
+        return name
+    }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        chosenUri = uri
+        persistRead(uri)
+        selectedPreview = uri?.let { try { context.contentResolver.openInputStream(it).use { input -> BitmapFactory.decodeStream(input) } } catch (_: Exception) { null } }
+        status = if (uri != null && selectedPreview != null) "✓ फोटो चुनी गई: ${displayName(uri)}" else if (uri != null) "फोटो चुनी गई, लेकिन पढ़ी नहीं जा सकी।" else "कोई फोटो नहीं चुनी गई।"
+    }
+    val multiImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { persistRead(it) }
         imageUris = uris
         chosenUri = uris.firstOrNull()
         status = if (uris.isNotEmpty()) "${uris.size} फोटो चुनी गई हैं।" else "कोई फोटो नहीं चुनी गई।"
     }
-    val multiPdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+    val multiPdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { persistRead(it) }
         pdfUris = uris
         chosenUri = uris.firstOrNull()
         status = if (uris.isNotEmpty()) "${uris.size} PDF चुनी गई हैं।" else "कोई PDF नहीं चुनी गई।"
@@ -270,9 +287,11 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
             }
         } catch (_: Exception) { status = "इस फोटो में पढ़ने योग्य QR नहीं मिला।" }
     }
-    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         chosenUri = uri
-        status = if (uri != null) "PDF चुनी गई है। इसे फोन के PDF ऐप में खोलने/शेयर करने के लिए बटन दबाएँ।" else "कोई PDF नहीं चुनी गई।"
+        persistRead(uri)
+        pdfUris = if (uri != null) listOf(uri) else emptyList()
+        status = if (uri != null) "✓ PDF चुनी गई: ${displayName(uri)}" else "कोई PDF नहीं चुनी गई।"
     }
     fun share(uri: Uri, mime: String, title: String) {
         val extension = when (mime) {
@@ -339,8 +358,14 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
         when (name) {
             "PDF टूल्स" -> {
                 Text("PDF चुनें और अपने डिवाइस के PDF रीडर में खोलें या साझा करें। फोटो को PDF में बदलना भी ऑफलाइन उपलब्ध है।", color = Color.Gray)
-                Button(onClick = { pdfPicker.launch("application/pdf") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("PDF चुनें") }
-                OutlinedButton(onClick = { multiPdfPicker.launch("application/pdf") }, modifier = Modifier.fillMaxWidth()) { Text("कई PDF चुनकर मर्ज करें") }
+                if (pdfUris.isNotEmpty()) Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE5F2E8))) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text("✓ ${pdfUris.size} PDF चुनी गई", color = Color(0xFF176B35), fontWeight = FontWeight.Bold)
+                        pdfUris.forEach { Text("📄 ${displayName(it)}", color = Navy, fontSize = 13.sp) }
+                    }
+                }
+                Button(onClick = { pdfPicker.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("PDF चुनें") }
+                OutlinedButton(onClick = { multiPdfPicker.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) { Text("कई PDF चुनकर मर्ज करें") }
                 if (pdfUris.size > 1) Button(onClick = {
                     try {
                         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context)
@@ -428,7 +453,7 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
             }
             "पासपोर्ट फोटो मेकर" -> {
                 Text("एक फोटो चुनें और A4 शीट पर 20 पासपोर्ट-साइज फोटो वाली PDF बनाएँ। प्रोसेस फोन पर ऑफलाइन होगा।", color = Color.Gray)
-                Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("फोटो चुनें")
                 }
                 if (chosenUri != null) {
@@ -488,6 +513,12 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                 Text("ऑफलाइन फोटो एडिटर: ब्राइटनेस, कॉन्ट्रास्ट, रोटेट, रिसाइज और JPEG क्वालिटी।", color = Color.Gray)
                 Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("फोटो चुनें") }
                 if (chosenUri != null) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                            Text("✓ फोटो चुनी गई: ${displayName(chosenUri!!)}", color = Color(0xFF176B35), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            selectedPreview?.let { Image(it.asImageBitmap(), "चुनी गई फोटो का Preview", Modifier.fillMaxWidth().heightIn(max = 240.dp), contentScale = ContentScale.Fit) }
+                        }
+                    }
                     Text("ब्राइटनेस: ${photoBrightness.toInt()}", color = Navy)
                     Slider(value = photoBrightness, onValueChange = { photoBrightness = it }, valueRange = -100f..100f)
                     Text("कॉन्ट्रास्ट: ${(photoContrast * 100).toInt()}%", color = Navy)
