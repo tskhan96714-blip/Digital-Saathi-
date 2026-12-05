@@ -67,6 +67,7 @@ fun DigitalSaathiPublicApp() {
     var screen by remember { mutableStateOf("home") }
     var photos by remember { mutableStateOf(listOf<Uri>()) }
     var pdfs by remember { mutableStateOf(listOf<Uri>()) }
+    var toolPdf by remember { mutableStateOf<Uri?>(null) }
     var message by remember { mutableStateOf("आपकी फाइलें इसी फोन पर प्रोसेस होती हैं।") }
     var busy by remember { mutableStateOf(false) }
     var output by remember { mutableStateOf<Uri?>(null) }
@@ -157,6 +158,12 @@ fun DigitalSaathiPublicApp() {
         message = if (uris.isEmpty()) "कोई PDF नहीं चुनी गई" else "${uris.size} PDF चुनी गईं।"
         output = null
     }
+    val singlePdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        toolPdf = uri
+        uri?.let(::keep)
+        message = if (uri != null) "PDF चुनी गई। अब ऑपरेशन चुनें।" else message
+        output = null
+    }
     val frontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         aadhaarFront = uri
         uri?.let(::keep)
@@ -206,7 +213,7 @@ fun DigitalSaathiPublicApp() {
                     HomeAction("फोटो से PDF बनाएं", "एक साथ कई फोटो चुनें", Icons.Default.PhotoLibrary) { screen = "photos" }
                     HomeAction("PDF मर्ज करें", "कई PDF को एक फाइल बनाएं", Icons.Default.MergeType) { screen = "merge" }
                     HomeAction("ID Photo (Front + Back)", "ID की आगे और पीछे वाली फोटो एक पेज पर लगाएं", Icons.Default.CreditCard) { screen = "aadhaar" }
-                    HomeAction("PDF खोलें और शेयर करें", "फोन की PDF फाइलें चुनें", Icons.Default.PictureAsPdf) { screen = "merge" }
+                    HomeAction("PDF Tools", "PDF घुमाएं और फाइल का आकार घटाएं", Icons.Default.Tune) { screen = "pdf_tools" }
                     Spacer(Modifier.height(12.dp))
                     Text("Digital Saathi Public Edition • 2.0", color = Color.Gray, fontSize = 11.sp)
                 } else if (screen == "photos") {
@@ -301,6 +308,49 @@ fun DigitalSaathiPublicApp() {
                     }, modifier=Modifier.fillMaxWidth(), enabled=pdfs.isNotEmpty() && !busy) {
                         if(busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth=2.dp) else Text("PDF मर्ज करें")
                     }
+                } else if (screen == "pdf_tools") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("PDF Tools", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("PDF को 90° घुमाएं या कम आकार वाली PDF बनाएं।", color = Color.Gray, fontSize = 13.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { singlePdfPicker.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text(if (toolPdf == null) "PDF फाइल चुनें" else "दूसरी PDF चुनें")
+                    }
+                    if (toolPdf != null) {
+                        Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                            Text(toolPdf!!.lastPathSegment?.substringAfterLast("/") ?: "PDF चुनी गई", Modifier.padding(14.dp), maxLines = 2)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick = {
+                        val uri = toolPdf ?: return@Button
+                        if (busy) return@Button
+                        busy = true
+                        try {
+                            val source = AdvancedPdfTools.load(context, uri)
+                            val dest = File(context.cacheDir, "DigitalSaathi_Rotated_${System.currentTimeMillis()}.pdf")
+                            AdvancedPdfTools.rotate(source, (0 until source.numberOfPages).toList(), 90, dest)
+                            source.close()
+                            output = publishFile(dest, "application/pdf")
+                            outputName = "घुमाई गई PDF"
+                            message = "सभी पेज 90° घुमा दिए गए।"
+                        } catch (e: Exception) { message = "PDF नहीं घूमी: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy = false }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && !busy) { Text("PDF को 90° घुमाएं") }
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = {
+                        val uri = toolPdf ?: return@Button
+                        if (busy) return@Button
+                        busy = true
+                        try {
+                            val dest = File(context.cacheDir, "DigitalSaathi_Compressed_${System.currentTimeMillis()}.pdf")
+                            AdvancedPdfTools.compressImagesToPdf(context, uri, 65, dest)
+                            output = publishFile(dest, "application/pdf")
+                            outputName = "कम आकार वाली PDF"
+                            message = "Compressed PDF तैयार है। ध्यान दें: पेज इमेज बनेंगे, टेक्स्ट select/search नहीं होगा।"
+                        } catch (e: Exception) { message = "PDF compress नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy = false }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && !busy) { Text("PDF का आकार घटाएं") }
                 } else if (screen == "aadhaar") {
                     Spacer(Modifier.height(12.dp))
                     Text("ID Photo – Front & Back", fontSize=21.sp, fontWeight=FontWeight.Bold, color=Ink)
