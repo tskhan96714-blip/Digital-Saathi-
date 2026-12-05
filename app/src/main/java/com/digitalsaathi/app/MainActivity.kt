@@ -160,12 +160,12 @@ fun DigitalSaathiPublicApp() {
     val frontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         aadhaarFront = uri
         uri?.let(::keep)
-        message = if (uri != null) "आधार कार्ड का आगे वाला भाग चुना गया।" else message
+        message = if (uri != null) "ID Photo का Front चुना गया।" else message
     }
     val backPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         aadhaarBack = uri
         uri?.let(::keep)
-        message = if (uri != null) "आधार कार्ड का पीछे वाला भाग चुना गया।" else message
+        message = if (uri != null) "ID Photo का Back चुना गया।" else message
     }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = CanvasBg)) {
@@ -205,7 +205,7 @@ fun DigitalSaathiPublicApp() {
                     Spacer(Modifier.height(10.dp))
                     HomeAction("फोटो से PDF बनाएं", "एक साथ कई फोटो चुनें", Icons.Default.PhotoLibrary) { screen = "photos" }
                     HomeAction("PDF मर्ज करें", "कई PDF को एक फाइल बनाएं", Icons.Default.MergeType) { screen = "merge" }
-                    HomeAction("आधार के दोनों भाग एक पेज पर", "आगे और पीछे की फोटो साथ लगाएं", Icons.Default.CreditCard) { screen = "aadhaar" }
+                    HomeAction("ID Photo (Front + Back)", "ID की आगे और पीछे वाली फोटो एक पेज पर लगाएं", Icons.Default.CreditCard) { screen = "aadhaar" }
                     HomeAction("PDF खोलें और शेयर करें", "फोन की PDF फाइलें चुनें", Icons.Default.PictureAsPdf) { screen = "merge" }
                     Spacer(Modifier.height(12.dp))
                     Text("Digital Saathi Public Edition • 2.0", color = Color.Gray, fontSize = 11.sp)
@@ -303,11 +303,11 @@ fun DigitalSaathiPublicApp() {
                     }
                 } else if (screen == "aadhaar") {
                     Spacer(Modifier.height(12.dp))
-                    Text("आधार के दोनों भाग एक पेज पर", fontSize=21.sp, fontWeight=FontWeight.Bold, color=Ink)
-                    Text("आगे और पीछे की सही फोटो खुद चुनें। दोनों को एक A4 पेज पर साथ रखा जाएगा।", color=Color.Gray, fontSize=13.sp)
+                    Text("ID Photo – Front & Back", fontSize=21.sp, fontWeight=FontWeight.Bold, color=Ink)
+                    Text("ID की Front और Back फोटो चुनें। दोनों एक A4 पेज पर साथ रखी जाएंगी।", color=Color.Gray, fontSize=13.sp)
                     Spacer(Modifier.height(14.dp))
-                    OutlinedButton(onClick={frontPicker.launch(arrayOf("image/*"))}, modifier=Modifier.fillMaxWidth()) { Text(if(aadhaarFront==null) "आगे की फोटो चुनें" else "✓ आगे की फोटो चुनी गई") }
-                    OutlinedButton(onClick={backPicker.launch(arrayOf("image/*"))}, modifier=Modifier.fillMaxWidth()) { Text(if(aadhaarBack==null) "पीछे की फोटो चुनें" else "✓ पीछे की फोटो चुनी गई") }
+                    OutlinedButton(onClick={frontPicker.launch(arrayOf("image/*"))}, modifier=Modifier.fillMaxWidth()) { Text(if(aadhaarFront==null) "Front Photo चुनें" else "✓ Front Photo चुनी गई") }
+                    OutlinedButton(onClick={backPicker.launch(arrayOf("image/*"))}, modifier=Modifier.fillMaxWidth()) { Text(if(aadhaarBack==null) "Back Photo चुनें" else "✓ Back Photo चुनी गई") }
                     Spacer(Modifier.weight(1f))
                     Button(onClick={
                         if(aadhaarFront==null || aadhaarBack==null || busy) return@Button
@@ -326,10 +326,10 @@ fun DigitalSaathiPublicApp() {
                             }
                             drawFit(front,32f); drawFit(back,440f)
                             page.finishPage(p)
-                            output=savePdf(page,"DigitalSaathi_Aadhaar_A4_${System.currentTimeMillis()}.pdf")
-                            outputName="आधार A4 PDF"
+                            output=savePdf(page,"DigitalSaathi_ID_Photo_Front_Back_${System.currentTimeMillis()}.pdf")
+                            outputName="ID Photo Front + Back PDF"
                             front.recycle(); back.recycle()
-                            message="दोनों भाग एक A4 पेज पर सेव हो गए। कृपया प्रिंट से पहले जांचें।"
+                            message="ID Photo के Front और Back दोनों एक A4 पेज पर सेव हो गए। कृपया प्रिंट से पहले जांचें।"
                         } catch(e:Exception) { message="PDF नहीं बनी: ${e.localizedMessage ?: "त्रुटि"}" }
                         finally { busy=false }
                     }, modifier=Modifier.fillMaxWidth(), enabled=aadhaarFront!=null && aadhaarBack!=null && !busy) { Text("एक A4 PDF बनाएं") }
