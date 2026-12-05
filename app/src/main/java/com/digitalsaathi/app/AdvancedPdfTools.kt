@@ -34,7 +34,7 @@ object AdvancedPdfTools {
         PDDocument().use { target ->
             pageIndexes.forEach { index ->
                 require(index in 0 until source.numberOfPages) { "Invalid page number" }
-                target.addPage(source.getPage(index))
+                target.importPage(source.getPage(index))
             }
             target.save(output)
         }
@@ -128,6 +128,27 @@ object AdvancedPdfTools {
         }
         pfd.close()
         rendererFile.delete()
+    }
+
+
+    fun extract(source: PDDocument, pageIndexes: List<Int>, output: File) {
+        require(pageIndexes.isNotEmpty()) { "Select at least one page" }
+        PDDocument().use { target -> pageIndexes.forEach { index -> require(index in 0 until source.numberOfPages) { "Invalid page number" }; target.importPage(source.getPage(index)) }; target.save(output) }
+    }
+    fun rearrange(source: PDDocument, pageOrder: List<Int>, output: File) {
+        require(pageOrder.size == source.numberOfPages && pageOrder.toSet().size == pageOrder.size && pageOrder.all { it in 0 until source.numberOfPages }) { "Page order must contain every page exactly once" }
+        PDDocument().use { target -> pageOrder.forEach { target.importPage(source.getPage(it)) }; target.save(output) }
+    }
+    fun unlock(source: PDDocument, output: File) { source.setAllSecurityToBeRemoved(true); source.save(output) }
+    fun crop(source: PDDocument, pageIndexes: List<Int>, left: Float, bottom: Float, right: Float, top: Float, output: File) {
+        require(left >= 0f && bottom >= 0f && right > left && top > bottom) { "Invalid crop rectangle" }
+        pageIndexes.distinct().forEach { index -> require(index in 0 until source.numberOfPages) { "Invalid page number" }; val page=source.getPage(index); require(right <= page.mediaBox.width && top <= page.mediaBox.height) { "Crop area exceeds page bounds" }; page.cropBox=org.apache.pdfbox.pdmodel.common.PDRectangle(left,bottom,right-left,top-bottom) }
+        source.save(output)
+    }
+    fun compressPhotoToTarget(source: Bitmap, targetBytes: Long, output: File): Long {
+        require(targetBytes >= 10_000L) { "Target size must be at least 10 KB" }
+        var working=source; var owned=false
+        try { var quality=92; repeat(18) { FileOutputStream(output).use { working.compress(Bitmap.CompressFormat.JPEG,quality,it) }; if(output.length()<=targetBytes) return output.length(); if(quality>38) quality-=8 else { val smaller=Bitmap.createScaledBitmap(working,(working.width*.88f).toInt().coerceAtLeast(1),(working.height*.88f).toInt().coerceAtLeast(1),true); if(owned) working.recycle(); working=smaller; owned=true; quality=78 } }; return output.length() } finally { if(owned) working.recycle() }
     }
 
     fun transformPhoto(source: Bitmap, rotation: Float, brightness: Float, contrast: Float, maxWidth: Int, maxHeight: Int): Bitmap {

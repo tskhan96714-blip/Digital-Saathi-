@@ -1,57 +1,39 @@
-# Digital Saathi — Offline-first Android app
+# Digital Saathi — Android app
 
 **Application ID:** `com.digitalsaathi.app`  
-**Version:** 1.2 (offline-first)  
-**Minimum Android:** Android 6.0 (API 23)  
-**Compile/Target SDK:** 35  
-**Language/UI:** Kotlin + Jetpack Compose
+**Current app version:** 2.1  
+**Minimum Android:** 6.0 (API 23)  
+**Build:** Kotlin, Jetpack Compose, Android SDK 35, Java 17
 
-## Included offline features
+## Current implemented app flows
 
-- **PDF Studio:** choose and share a PDF; convert one or multiple images into a multi-page PDF; merge selected PDFs; split every page of a PDF into separate PDF files delivered in a ZIP; re-save a PDF (this is not guaranteed to reduce its size).
-- **Photo Studio:** choose a photo, resize it proportionally by width, and export/share as JPEG with adjustable quality.
-- **QR tools:** create QR codes from text/URLs/phone numbers and decode QR codes from a selected image using ZXing. QR image scanning is not a live camera scanner.
-- **Form Saathi:** persistent standard checklist and user-added checklist items stored locally on the device.
-- **Exam Saathi:** 20 built-in general knowledge practice questions with score and retry.
-- **Text assistant:** write, copy, and share text without a network connection.
+- Multi-photo selection, thumbnail list, page ordering, deletion, basic contrast enhancement, and export to a multi-page PDF.
+- PDF merge using PDFBox Android.
+- ID front/back images placed side-by-side on one landscape A4-size PDF page.
+- PDF engine helpers: split/extract pages, rearrange pages, rotate pages, delete pages, crop page view, watermark, page numbers, password protection, unlock after correct password, and rasterized image-PDF compression.
+- Photo processing helpers: rotate, resize, brightness/contrast, JPEG export, and best-effort target-byte JPEG compression.
 
-All these operations are performed locally. The app does not require an account and this project does not request broad storage permissions; Android's system file picker is used.
+## Important feature status
 
-## Important limitations
+The repository is under active development. The current APK is **not yet the complete all-in-one app requested**.
 
-- PDF re-saving may not make every PDF smaller; it is not a guaranteed advanced compression engine.
-- PDF viewing is handed off to an installed PDF viewer on the phone; this app does not yet include its own full PDF reader UI.
-- QR scanning works from an image selected by the user, not a live camera preview.
-- Photo background removal, AI enhancement, and online AI writing are not included in this build. They need a separately configured model/service and internet access. Do not treat these as available features.
-- The exam questions are a small practice set, not an official or exhaustive question bank.
+Not yet integrated as complete user-facing workflows: camera document scanner with auto-edge detection/perspective correction, searchable OCR PDF, PDF reader UI, PDF-to-JPG export, passport-photo sheet maker and custom sizes, AI background removal/replacement/blur, complete color/background studio, batch image format conversion, QR/barcode screens, signature maker, resume maker, text-to-PDF, ID card designer, language selector, full dark theme, and release signing.
 
-## Build APK once using GitHub Actions
+Some PDF engine helpers are implemented but do not yet have dedicated screens in the app. PDF compression rasterizes pages; text selection/search and vector quality are lost. Image compression is best-effort: a requested exact KB target cannot be guaranteed for every source image.
 
-1. Upload the contents of this project folder (`DigitalSaathiAndroid`) to the root of your GitHub repository. The `.github/workflows/build-apk.yml` file must remain in that repository.
-2. Push to `main`/`master`, or open **Actions → Build Digital Saathi APK → Run workflow**.
-3. When the workflow completes, open its run and download the artifact **Digital-Saathi-Final-APK**.
-4. Install `app-debug.apk` on the Android phone. Android may ask you to allow installation from that source.
+## Privacy
 
-The first build needs internet on GitHub's build runner to download Gradle and dependencies. After installation, the included offline features work without internet.
+Current file flows use Android's system file picker and local processing. PDF/photo content is not intentionally uploaded to a server. Internet permission is present for planned optional online AI/model downloads; do not assume AI cloud features are available or that every operation is offline until individually implemented and tested.
 
-## Build locally
+## Main libraries and license review
 
-Use JDK 17, Android SDK platform 35, Build Tools 35.0.0, and Gradle 8.9:
+- AndroidX / Jetpack Compose: Apache License 2.0.
+- PDFBox Android (Tom Roush fork): Apache License 2.0; verify exact dependency and notices before distribution.
+- TensorFlow Lite runtime: Apache License 2.0; each model file has its own separate license and must be reviewed independently.
+- Android SDK / CameraX / ML Kit / OpenCV and any future model: check exact version licenses, model terms, and redistribution requirements before shipping.
 
-```bash
-gradle --no-daemon assembleDebug
-```
+Third-party notices and model provenance must be included in the final release package.
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`.
+## Build
 
-
-## Build status
-This is the fresh Android project package. It has not yet been compiled into an APK in this environment. Build it with the included GitHub Actions workflow or Android/Gradle toolchain.
-
-
-## Version 1.3 additions
-- All-in-one home screen shortcuts for common tools.
-- Passport photo maker: creates an A4 PDF with twenty 35 × 45 mm photo placements from a selected image.
-- Existing PDF, photo resize/JPEG export, QR, form checklist, quiz, and text tools retained.
-
-Print note: select Actual Size / 100% in the printer dialog to preserve the nominal photo dimensions. Check the requirements of the destination form before submitting.
+GitHub Actions builds a debug APK on pushes to `main`. Open **Actions**, select the latest successful **Build Digital Saathi APK** run, and download its APK artifact. Debug builds are for development only; Play Store release needs a signed release AAB, privacy policy, store listing, and developer account.
