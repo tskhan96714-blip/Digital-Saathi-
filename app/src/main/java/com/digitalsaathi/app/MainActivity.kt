@@ -245,6 +245,8 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
     var decodedQr by remember { mutableStateOf("") }
     var pdfUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var selectedPreview by remember { mutableStateOf<Bitmap?>(null) }
+    var passportCropX by remember { mutableFloatStateOf(0.5f) }
+    var passportCropY by remember { mutableFloatStateOf(0.5f) }
     fun persistRead(uri: Uri?) {
         if (uri != null) try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
     }
@@ -458,6 +460,11 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                 }
                 if (chosenUri != null) {
                     Text("चुनी गई फोटो से 35 × 45 mm के 20 फोटो बनेंगे।", color = Blue)
+                    Text("फोटो की स्थिति सेट करें — बाएँ/दाएँ", color = Navy, fontWeight = FontWeight.SemiBold)
+                    Slider(value = passportCropX, onValueChange = { passportCropX = it }, valueRange = 0f..1f)
+                    Text("फोटो की स्थिति सेट करें — ऊपर/नीचे", color = Navy, fontWeight = FontWeight.SemiBold)
+                    Slider(value = passportCropY, onValueChange = { passportCropY = it }, valueRange = 0f..1f)
+                    OutlinedButton(onClick = { passportCropX = 0.5f; passportCropY = 0.5f }) { Text("Crop रीसेट") }
                     Button(onClick = {
                         try {
                             val source = context.contentResolver.openInputStream(chosenUri!!).use { BitmapFactory.decodeStream(it) }
@@ -468,10 +475,12 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                                 val sourceRatio = source.width.toFloat() / source.height.toFloat()
                                 val crop = if (sourceRatio > targetRatio) {
                                     val cropWidth = (source.height * targetRatio).toInt().coerceAtLeast(1)
-                                    Bitmap.createBitmap(source, (source.width - cropWidth) / 2, 0, cropWidth, source.height)
+                                    val cropLeft = ((source.width - cropWidth) * passportCropX).toInt().coerceIn(0, source.width - cropWidth)
+                                    Bitmap.createBitmap(source, cropLeft, 0, cropWidth, source.height)
                                 } else {
                                     val cropHeight = (source.width / targetRatio).toInt().coerceAtLeast(1)
-                                    Bitmap.createBitmap(source, 0, (source.height - cropHeight) / 2, source.width, cropHeight)
+                                    val cropTop = ((source.height - cropHeight) * passportCropY).toInt().coerceIn(0, source.height - cropHeight)
+                                    Bitmap.createBitmap(source, 0, cropTop, source.width, cropHeight)
                                 }
                                 val doc = PdfDocument()
                                 val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
@@ -499,7 +508,7 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                                 FileOutputStream(output).use { doc.writeTo(it) }
                                 doc.close()
                                 val outUri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", output)
-                                status = "20 पासपोर्ट-साइज फोटो की A4 PDF तैयार है। प्रिंट करने से पहले प्रिंटर में Actual Size / 100% चुनें।"
+                                status = "✓ 20 फोटो की A4 PDF तैयार है। Downloads/DigitalSaathi में सेव करके शेयर विकल्प भी खुलेगा। प्रिंट में Actual Size / 100% चुनें।"
                                 share(outUri, "application/pdf", "पासपोर्ट फोटो PDF साझा करें")
                             }
                         } catch (e: Exception) {
