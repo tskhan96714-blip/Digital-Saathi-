@@ -12,6 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -276,6 +278,7 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
         val extension = when (mime) {
             "application/pdf" -> ".pdf"
             "image/png" -> ".png"
+            "application/zip" -> ".zip"
             else -> ".jpg"
         }
         val safeName = "DigitalSaathi_${title.replace(Regex("[^A-Za-z0-9_-]"), "_")}_${System.currentTimeMillis()}$extension"
@@ -581,7 +584,7 @@ fun FormScreen() {
     val tasks = listOf("आवेदन की अंतिम तारीख जांचें", "आधिकारिक नोटिफिकेशन पढ़ें", "पहचान पत्र तैयार रखें", "शैक्षणिक प्रमाणपत्र तैयार रखें", "फोटो और हस्ताक्षर तैयार रखें", "फीस और पात्रता जांचें")
     val checked = remember { mutableStateListOf<Boolean>().apply { repeat(tasks.size) { add(prefs.getBoolean("task_$it", false)) } } }
     fun formText() = "आवेदक: $applicant\nमोबाइल: $mobile\nईमेल: $email\nआवेदन: $application\nपता: $address\nनोट्स: $notes\nचेकलिस्ट: ${tasks.mapIndexedNotNull { i, t -> if (checked[i]) t else null }.joinToString(", ")}"
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Form Saathi", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
         Text("अपनी सामान्य आवेदन जानकारी भरें, फोन में सेव करें और कॉपी/शेयर करें।", color = Color.Gray)
         OutlinedTextField(applicant, { applicant = it }, Modifier.fillMaxWidth(), label = { Text("पूरा नाम") }, singleLine = true)
