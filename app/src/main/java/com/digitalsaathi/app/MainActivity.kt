@@ -49,6 +49,9 @@ import androidx.compose.ui.layout.ContentScale
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import com.google.mlkit.vision.segmentation.Segmentation
+import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import com.google.mlkit.vision.common.InputImage
 
 private val Navy = Color(0xFF15345B)
 private val Blue = Color(0xFF2878D0)
@@ -172,7 +175,7 @@ fun HomeScreen(search: String, onSearch: (String) -> Unit, onTool: (String) -> U
                 }
             }
         }
-        item { Text("Digital Saathi • Version 1.5", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.fillMaxWidth()) }
+        item { Text("Digital Saathi • Version 1.7", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.fillMaxWidth()) }
     }
 }
 
@@ -245,6 +248,7 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
     var decodedQr by remember { mutableStateOf("") }
     var pdfUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var selectedPreview by remember { mutableStateOf<Bitmap?>(null) }
+    var aiBusy by remember { mutableStateOf(false) }
     var passportCropX by remember { mutableFloatStateOf(0.5f) }
     var passportCropY by remember { mutableFloatStateOf(0.5f) }
     fun persistRead(uri: Uri?) {
@@ -465,6 +469,59 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                     Text("फोटो की स्थिति सेट करें — ऊपर/नीचे", color = Navy, fontWeight = FontWeight.SemiBold)
                     Slider(value = passportCropY, onValueChange = { passportCropY = it }, valueRange = 0f..1f)
                     OutlinedButton(onClick = { passportCropX = 0.5f; passportCropY = 0.5f }) { Text("Crop रीसेट") }
+                    Button(
+                        onClick = {
+                            val inputBitmap = selectedPreview
+                            if (inputBitmap == null) status = "पहले फोटो चुनें।"
+                            else {
+                                aiBusy = true
+                                status = "AI Background Remove चल रहा है…"
+                                val options = SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build()
+                                val segmenter = Segmentation.getClient(options)
+                                segmenter.process(InputImage.fromBitmap(inputBitmap, 0))
+                                    .addOnSuccessListener { result ->
+                                        try {
+                                            val mask = result.buffer
+                                            val mw = result.width
+                                            val mh = result.height
+                                            val probabilities = mask.asFloatBuffer()
+                                            val output = Bitmap.createBitmap(inputBitmap.width, inputBitmap.height, Bitmap.Config.ARGB_8888)
+                                            val pixels = IntArray(inputBitmap.width * inputBitmap.height)
+                                            inputBitmap.getPixels(pixels, 0, inputBitmap.width, 0, 0, inputBitmap.width, inputBitmap.height)
+                                            for (y in 0 until inputBitmap.height) for (x in 0 until inputBitmap.width) {
+                                                val mx = (x.toFloat() * mw / inputBitmap.width).toInt().coerceIn(0, mw - 1)
+                                                val my = (y.toFloat() * mh / inputBitmap.height).toInt().coerceIn(0, mh - 1)
+                                                val p = probabilities.get(my * mw + mx).coerceIn(0f, 1f)
+                                                val idx = y * inputBitmap.width + x
+                                                val old = pixels[idx]
+                                                val alpha = (android.graphics.Color.alpha(old) * p).toInt().coerceIn(0, 255)
+                                                pixels[idx] = (old and 0x00FFFFFF) or (alpha shl 24)
+                                            }
+                                            output.setPixels(pixels, 0, inputBitmap.width, 0, 0, inputBitmap.width, inputBitmap.height)
+                                            selectedPreview = output
+                                            val outFile = File(context.cacheDir, "DigitalSaathi_AI_Background_Removed.png")
+                                            FileOutputStream(outFile).use { output.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                                            val outUri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", outFile)
+                                            status = "✓ AI से बैकग्राउंड हट गया। पारदर्शी PNG तैयार है।"
+                                            share(outUri, "image/png", "AI Background Removed फोटो")
+                                        } catch (e: Exception) { status = "AI फोटो तैयार नहीं हुई।" }
+                                        finally { aiBusy = false; segmenter.close() }
+                                    }
+                                    .addOnFailureListener {
+                                        aiBusy = false
+                                        segmenter.close()
+                                        status = "AI मॉडल नहीं चल पाया। दोबारा कोशिश करें।"
+                                    }
+                            }
+                        },
+                        enabled = chosenUri != null && !aiBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (aiBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.AutoFixHigh, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (aiBusy) "AI प्रोसेसिंग…" else "AI Background Remove (ऑफलाइन)")
+                    }
                     Button(onClick = {
                         try {
                             val source = context.contentResolver.openInputStream(chosenUri!!).use { BitmapFactory.decodeStream(it) }
@@ -729,7 +786,7 @@ fun ExamScreen() {
 fun ProfileScreen() {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Digital Saathi", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
-        Text("Version 1.5 • All-in-One • Offline First", color = Blue)
+        Text("Version 1.7 • All-in-One • Offline First", color = Blue)
         Text("ऐप में PDF, फोटो, पासपोर्ट फोटो शीट, QR, फॉर्म, क्विज़ और टेक्स्ट टूल्स शामिल हैं। मुख्य टूल्स फोन पर ऑफलाइन चलते हैं।", color = Color.Gray)
     }
 }
