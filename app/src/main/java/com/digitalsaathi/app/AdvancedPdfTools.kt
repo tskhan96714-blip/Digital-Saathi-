@@ -142,7 +142,7 @@ object AdvancedPdfTools {
     fun unlock(source: PDDocument, output: File) { source.setAllSecurityToBeRemoved(true); source.save(output) }
     fun crop(source: PDDocument, pageIndexes: List<Int>, left: Float, bottom: Float, right: Float, top: Float, output: File) {
         require(left >= 0f && bottom >= 0f && right > left && top > bottom) { "Invalid crop rectangle" }
-        pageIndexes.distinct().forEach { index -> require(index in 0 until source.numberOfPages) { "Invalid page number" }; val page=source.getPage(index); require(right <= page.mediaBox.width && top <= page.mediaBox.height) { "Crop area exceeds page bounds" }; page.cropBox=org.apache.pdfbox.pdmodel.common.PDRectangle(left,bottom,right-left,top-bottom) }
+        pageIndexes.distinct().forEach { index -> require(index in 0 until source.numberOfPages) { "Invalid page number" }; val page=source.getPage(index); require(right <= page.mediaBox.width && top <= page.mediaBox.height) { "Crop area exceeds page bounds" }; page.cropBox=com.tom_roush.pdfbox.pdmodel.common.PDRectangle(left,bottom,right-left,top-bottom) }
         source.save(output)
     }
     fun compressPhotoToTarget(source: Bitmap, targetBytes: Long, output: File): Long {
