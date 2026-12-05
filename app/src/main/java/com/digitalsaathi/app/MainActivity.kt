@@ -1,6 +1,11 @@
 package com.digitalsaathi.app
 
 import android.os.Bundle
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -260,8 +265,54 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
         status = if (uri != null) "PDF चुनी गई है। इसे फोन के PDF ऐप में खोलने/शेयर करने के लिए बटन दबाएँ।" else "कोई PDF नहीं चुनी गई।"
     }
     fun share(uri: Uri, mime: String, title: String) {
+        val extension = when (mime) {
+            "application/pdf" -> ".pdf"
+            "image/png" -> ".png"
+            else -> ".jpg"
+        }
+        val safeName = "DigitalSaathi_${title.replace(Regex("[^A-Za-z0-9_-]"), "_")}_${System.currentTimeMillis()}$extension"
+        val savedUri = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/DigitalSaathi")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val target = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Downloads में फाइल नहीं बन सकी")
+                try {
+                    context.contentResolver.openOutputStream(target)?.use { output ->
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            if (input == null) throw IllegalStateException("फाइल पढ़ी नहीं जा सकी")
+                            input.copyTo(output ?: throw IllegalStateException("फाइल सेव नहीं हुई"))
+                        }
+                    } ?: throw IllegalStateException("फाइल सेव नहीं हुई")
+                    val complete = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                    context.contentResolver.update(target, complete, null, null)
+                    target
+                } catch (e: Exception) {
+                    context.contentResolver.delete(target, null, null)
+                    throw e
+                }
+            } else {
+                val folder = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "DigitalSaathi")
+                if (!folder.exists()) folder.mkdirs()
+                val target = File(folder, safeName)
+                context.contentResolver.openInputStream(uri).use { input ->
+                    FileOutputStream(target).use { output ->
+                        (input ?: throw IllegalStateException("फाइल पढ़ी नहीं जा सकी")).copyTo(output)
+                    }
+                }
+                androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", target)
+            }
+        } catch (e: Exception) {
+            Toast.makeText(context, "फोन में सेव नहीं हो सकी: ${e.localizedMessage ?: "त्रुटि"}", Toast.LENGTH_LONG).show()
+            uri
+        }
+        if (savedUri != uri) Toast.makeText(context, "Downloads/DigitalSaathi में फाइल सेव हो गई।", Toast.LENGTH_LONG).show()
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = mime; putExtra(Intent.EXTRA_STREAM, uri)
+            type = mime; putExtra(Intent.EXTRA_STREAM, savedUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(send, title))
