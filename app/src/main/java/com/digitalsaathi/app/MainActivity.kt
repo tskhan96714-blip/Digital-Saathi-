@@ -19,6 +19,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -144,7 +145,7 @@ fun DigitalSaathiPublicApp() {
         return result
     }
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
         uris.forEach(::keep)
         photos = uris
         message = if (uris.isEmpty()) "कोई फोटो नहीं चुनी गई" else "${uris.size} फोटो चुनी गईं। नीचे क्रम बदल सकते हैं।"
@@ -213,7 +214,7 @@ fun DigitalSaathiPublicApp() {
                     Text("फोटो से PDF", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Text("WhatsApp/Downloads से एक साथ कई फोटो चुनें।", color = Color.Gray, fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
-                    Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("फोटो चुनें")
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
