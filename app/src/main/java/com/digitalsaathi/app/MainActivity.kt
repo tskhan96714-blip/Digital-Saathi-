@@ -384,7 +384,7 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                         share(outUri, "application/pdf", "मर्ज PDF साझा करें")
                     } catch (e: Exception) { status = "PDF मर्ज नहीं हो पाई: ${e.localizedMessage ?: "त्रुटि"}" }
                 }, modifier = Modifier.fillMaxWidth()) { Text("चुनी PDF मर्ज करें") }
-                Button(onClick = { multiImagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Image, null); Spacer(Modifier.width(8.dp)); Text("एक या कई फोटो चुनें") }
+                Button(onClick = { multiImagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Image, null); Spacer(Modifier.width(8.dp)); Text("एक या कई फोटो चुनें") }
                 if (chosenUri != null) {
                     OutlinedButton(onClick = {
                         try {
@@ -511,7 +511,7 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
             }
             "फोटो टूल्स" -> {
                 Text("ऑफलाइन फोटो एडिटर: ब्राइटनेस, कॉन्ट्रास्ट, रोटेट, रिसाइज और JPEG क्वालिटी।", color = Color.Gray)
-                Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("फोटो चुनें") }
+                Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("फोटो चुनें") }
                 if (chosenUri != null) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                         Column(Modifier.fillMaxWidth().padding(10.dp)) {
