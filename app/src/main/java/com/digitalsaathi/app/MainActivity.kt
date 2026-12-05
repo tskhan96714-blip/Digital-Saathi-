@@ -1,6 +1,8 @@
 package com.digitalsaathi.app
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.content.ContentValues
 import android.os.Build
 import android.os.Environment
@@ -175,7 +177,7 @@ fun HomeScreen(search: String, onSearch: (String) -> Unit, onTool: (String) -> U
                 }
             }
         }
-        item { Text("Digital Saathi • Version 1.7", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.fillMaxWidth()) }
+        item { Text("Digital Saathi • Version 1.8", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.fillMaxWidth()) }
     }
 }
 
@@ -585,6 +587,85 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                             selectedPreview?.let { Image(it.asImageBitmap(), "चुनी गई फोटो का Preview", Modifier.fillMaxWidth().heightIn(max = 240.dp), contentScale = ContentScale.Fit) }
                         }
                     }
+                    Text("AI Photo Enhance और Upscale (पहली बार मॉडल डाउनलोड करने के लिए इंटरनेट चाहिए; उसके बाद ऑफलाइन चलेगा)", color = Navy, fontWeight = FontWeight.Bold)
+                    Button(onClick = {
+                        val original = selectedPreview
+                        if (original == null) status = "पहले फोटो चुनें।"
+                        else {
+                            aiBusy = true
+                            status = "ESRGAN AI मॉडल तैयार/डाउनलोड हो रहा है…"
+                            Thread {
+                                try {
+                                    val maxSide = maxOf(original.width, original.height)
+                                    val src = if (maxSide > 500) Bitmap.createScaledBitmap(original, (original.width * 500f / maxSide).toInt().coerceAtLeast(1), (original.height * 500f / maxSide).toInt().coerceAtLeast(1), true) else original
+                                    val result = EsrganPhotoAI.upscale(context, src, 2, true)
+                                    val file = File(context.cacheDir, "DigitalSaathi_AI_Enhanced.png")
+                                    FileOutputStream(file).use { result.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                                    Handler(Looper.getMainLooper()).post {
+                                        aiBusy = false
+                                        status = "AI Photo Enhance तैयार है (2×)।"
+                                        val out = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", file)
+                                        share(out, "image/png", "AI Photo Enhance")
+                                    }
+                                } catch (e: Exception) {
+                                    Handler(Looper.getMainLooper()).post {
+                                        aiBusy = false
+                                        status = "AI Enhance नहीं चला: \${e.localizedMessage ?: "मॉडल/इंटरनेट त्रुटि"}"
+                                    }
+                                }
+                            }.start()
+                        }
+                    }, enabled = chosenUri != null && !aiBusy, modifier = Modifier.fillMaxWidth()) { Text("✨ AI Photo Enhance") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = {
+                            val original = selectedPreview
+                            if (original != null) {
+                                aiBusy = true
+                                status = "AI 2× Upscale प्रोसेस हो रहा है…"
+                                Thread {
+                                    try {
+                                        val maxSide = maxOf(original.width, original.height)
+                                        val src = if (maxSide > 500) Bitmap.createScaledBitmap(original, (original.width * 500f / maxSide).toInt().coerceAtLeast(1), (original.height * 500f / maxSide).toInt().coerceAtLeast(1), true) else original
+                                        val result = EsrganPhotoAI.upscale(context, src, 2, false)
+                                        val file = File(context.cacheDir, "DigitalSaathi_AI_2x.png")
+                                        FileOutputStream(file).use { result.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                                        Handler(Looper.getMainLooper()).post {
+                                            aiBusy = false
+                                            status = "AI 2× Upscale तैयार है।"
+                                            val out = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", file)
+                                            share(out, "image/png", "AI 2x Upscale")
+                                        }
+                                    } catch (e: Exception) {
+                                        Handler(Looper.getMainLooper()).post { aiBusy = false; status = "2× Upscale विफल: \${e.localizedMessage ?: "त्रुटि"}" }
+                                    }
+                                }.start()
+                            }
+                        }, enabled = chosenUri != null && !aiBusy, modifier = Modifier.weight(1f)) { Text("AI 2×") }
+                        OutlinedButton(onClick = {
+                            val original = selectedPreview
+                            if (original != null) {
+                                aiBusy = true
+                                status = "AI 4× Upscale प्रोसेस हो रहा है…"
+                                Thread {
+                                    try {
+                                        val maxSide = maxOf(original.width, original.height)
+                                        val src = if (maxSide > 500) Bitmap.createScaledBitmap(original, (original.width * 500f / maxSide).toInt().coerceAtLeast(1), (original.height * 500f / maxSide).toInt().coerceAtLeast(1), true) else original
+                                        val result = EsrganPhotoAI.upscale(context, src, 4, false)
+                                        val file = File(context.cacheDir, "DigitalSaathi_AI_4x.png")
+                                        FileOutputStream(file).use { result.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                                        Handler(Looper.getMainLooper()).post {
+                                            aiBusy = false
+                                            status = "AI 4× Upscale तैयार है।"
+                                            val out = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", file)
+                                            share(out, "image/png", "AI 4x Upscale")
+                                        }
+                                    } catch (e: Exception) {
+                                        Handler(Looper.getMainLooper()).post { aiBusy = false; status = "4× Upscale विफल: \${e.localizedMessage ?: "त्रुटि"}" }
+                                    }
+                                }.start()
+                            }
+                        }, enabled = chosenUri != null && !aiBusy, modifier = Modifier.weight(1f)) { Text("AI 4×") }
+                    }
                     Text("ब्राइटनेस: ${photoBrightness.toInt()}", color = Navy)
                     Slider(value = photoBrightness, onValueChange = { photoBrightness = it }, valueRange = -100f..100f)
                     Text("कॉन्ट्रास्ट: ${(photoContrast * 100).toInt()}%", color = Navy)
@@ -786,7 +867,7 @@ fun ExamScreen() {
 fun ProfileScreen() {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Digital Saathi", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
-        Text("Version 1.7 • All-in-One • Offline First", color = Blue)
+        Text("Version 1.8 • All-in-One • Offline First", color = Blue)
         Text("ऐप में PDF, फोटो, पासपोर्ट फोटो शीट, QR, फॉर्म, क्विज़ और टेक्स्ट टूल्स शामिल हैं। मुख्य टूल्स फोन पर ऑफलाइन चलते हैं।", color = Color.Gray)
     }
 }
