@@ -1,0 +1,538 @@
+package com.digitalsaathi.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfDocument
+import java.io.File
+import java.io.FileOutputStream
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+
+private val Navy = Color(0xFF15345B)
+private val Blue = Color(0xFF2878D0)
+private val Pale = Color(0xFFF3F7FC)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { DigitalSaathiApp() }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DigitalSaathiApp() {
+    var tab by remember { mutableStateOf("होम") }
+    var selectedTool by remember { mutableStateOf<String?>(null) }
+    var search by remember { mutableStateOf("") }
+
+    Scaffold(
+        containerColor = Pale,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Digital Saathi", fontWeight = FontWeight.Bold, color = Navy)
+                        Text("आपके हर डिजिटल काम का साथी", fontSize = 11.sp, color = Color.Gray)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { tab = "प्रोफाइल" }) {
+                        Icon(Icons.Default.AccountCircle, contentDescription = "Profile", tint = Navy)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+            )
+        },
+        bottomBar = {
+            NavigationBar(containerColor = Color.White) {
+                listOf(
+                    "होम" to Icons.Default.Home,
+                    "टूल्स" to Icons.Default.Build,
+                    "फॉर्म" to Icons.Default.Description,
+                    "एग्जाम" to Icons.Default.School
+                ).forEach { (label, icon) ->
+                    NavigationBarItem(
+                        selected = tab == label,
+                        onClick = { tab = label; selectedTool = null },
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            when {
+                selectedTool != null -> ToolDetail(selectedTool!!) { selectedTool = null }
+                tab == "होम" -> HomeScreen(
+                    search = search,
+                    onSearch = { search = it },
+                    onTool = { selectedTool = it },
+                    onTab = { tab = it }
+                )
+                tab == "टूल्स" -> ToolsScreen(search, { search = it }) { selectedTool = it }
+                tab == "फॉर्म" -> FormScreen()
+                tab == "एग्जाम" -> ExamScreen()
+                else -> ProfileScreen()
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeScreen(search: String, onSearch: (String) -> Unit, onTool: (String) -> Unit, onTab: (String) -> Unit) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Navy), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.padding(20.dp)) {
+                    Text("नमस्ते! 👋", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Text("आपका डिजिटल काम आसान बनाने के लिए हम यहाँ हैं।", color = Color.White.copy(alpha = .9f))
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedTextField(
+                        value = search, onValueChange = onSearch,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("कौन-सा काम करना है?") },
+                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
+                            focusedBorderColor = Color.White, unfocusedBorderColor = Color.White
+                        )
+                    )
+                }
+            }
+        }
+        item { SectionTitle("लोकप्रिय टूल्स", "सभी देखें") { onTab("टूल्स") } }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomeTile("PDF टूल्स", "PDF और डॉक्यूमेंट", Icons.Default.PictureAsPdf, Modifier.weight(1f)) { onTool("PDF टूल्स") }
+                    HomeTile("फोटो टूल्स", "फोटो तैयार करें", Icons.Default.Image, Modifier.weight(1f)) { onTool("फोटो टूल्स") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomeTile("फॉर्म सहायक", "चेकलिस्ट बनाएं", Icons.Default.Assignment, Modifier.weight(1f)) { onTab("फॉर्म") }
+                    HomeTile("मॉक टेस्ट", "ज्ञान परखें", Icons.Default.Quiz, Modifier.weight(1f)) { onTab("एग्जाम") }
+                }
+            }
+        }
+        item { SectionTitle("आपके लिए", null, null) }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("एक ही जगह पर उपयोगी डिजिटल सुविधाएँ", fontWeight = FontWeight.Bold, color = Navy)
+                    Text("शुरुआती संस्करण में टूल्स ऑफलाइन और बिना अकाउंट के इस्तेमाल किए जा सकते हैं।", color = Color.Gray, fontSize = 13.sp)
+                }
+            }
+        }
+        item { Text("Digital Saathi • Version 1.0", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.fillMaxWidth()) }
+    }
+}
+
+@Composable
+fun SectionTitle(title: String, action: String?, onAction: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Navy)
+        if (action != null && onAction != null) Text(action, color = Blue, modifier = Modifier.clickable { onAction() })
+    }
+}
+
+@Composable
+fun HomeTile(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Card(modifier.clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(15.dp).fillMaxWidth()) {
+            Icon(icon, null, tint = Blue, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.height(12.dp))
+            Text(title, fontWeight = FontWeight.Bold, color = Navy)
+            Text(subtitle, fontSize = 11.sp, color = Color.Gray)
+        }
+    }
+}
+
+data class ToolItem(val title: String, val desc: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+@Composable
+fun ToolsScreen(search: String, onSearch: (String) -> Unit, onTool: (String) -> Unit) {
+    val tools = listOf(
+        ToolItem("PDF टूल्स", "PDF खोलें और साझा करें", Icons.Default.PictureAsPdf),
+        ToolItem("फोटो टूल्स", "फोन से फोटो चुनें और देखें", Icons.Default.Image),
+        ToolItem("QR और बिजनेस", "बिजनेस उपयोग के टूल्स", Icons.Default.QrCode),
+        ToolItem("टेक्स्ट सहायक", "आवेदन और संदेश लिखें", Icons.Default.EditNote)
+    ).filter { it.title.contains(search, true) || it.desc.contains(search, true) || search.isBlank() }
+    Column(Modifier.padding(16.dp)) {
+        OutlinedTextField(search, onSearch, Modifier.fillMaxWidth(), placeholder = { Text("टूल खोजें") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
+        Spacer(Modifier.height(12.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(tools) { item ->
+                Card(Modifier.fillMaxWidth().clickable { onTool(item.title) }, colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(item.icon, null, tint = Blue, modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, fontWeight = FontWeight.Bold, color = Navy)
+                            Text(item.desc, color = Color.Gray, fontSize = 12.sp)
+                        }
+                        Icon(Icons.Default.ChevronRight, null, tint = Color.Gray)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ToolDetail(name: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var chosenUri by remember { mutableStateOf<Uri?>(null) }
+    var status by remember { mutableStateOf("यह टूल फोन पर ऑफलाइन काम करता है।") }
+    var qrText by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf("") }
+    var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var imageUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var resizeWidth by remember { mutableStateOf("1200") }
+    var jpegQuality by remember { mutableFloatStateOf(75f) }
+    var decodedQr by remember { mutableStateOf("") }
+    var pdfUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        chosenUri = uri
+        status = if (uri != null) "फोटो चुन ली गई है। अब नीचे उपलब्ध काम चुनें।" else "कोई फोटो नहीं चुनी गई।"
+    }
+    val multiImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        imageUris = uris
+        chosenUri = uris.firstOrNull()
+        status = if (uris.isNotEmpty()) "${uris.size} फोटो चुनी गई हैं।" else "कोई फोटो नहीं चुनी गई।"
+    }
+    val multiPdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        pdfUris = uris
+        chosenUri = uris.firstOrNull()
+        status = if (uris.isNotEmpty()) "${uris.size} PDF चुनी गई हैं।" else "कोई PDF नहीं चुनी गई।"
+    }
+    val qrImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) try {
+            val bmp = context.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
+            if (bmp == null) status = "इमेज नहीं पढ़ी जा सकी।" else {
+                val pixels = IntArray(bmp.width * bmp.height); bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                val source = com.google.zxing.RGBLuminanceSource(bmp.width, bmp.height, pixels)
+                val binary = com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source))
+                decodedQr = com.google.zxing.MultiFormatReader().decode(binary).text
+                status = "QR स्कैन सफल।"
+            }
+        } catch (_: Exception) { status = "इस फोटो में पढ़ने योग्य QR नहीं मिला।" }
+    }
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        chosenUri = uri
+        status = if (uri != null) "PDF चुनी गई है। इसे फोन के PDF ऐप में खोलने/शेयर करने के लिए बटन दबाएँ।" else "कोई PDF नहीं चुनी गई।"
+    }
+    fun share(uri: Uri, mime: String, title: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = mime; putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, title))
+    }
+    fun writeBitmap(bitmap: Bitmap, fileName: String): Uri {
+        val file = File(context.cacheDir, fileName)
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        return androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", file)
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("‹ वापस", color = Blue, modifier = Modifier.clickable { onBack() })
+        Text(name, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
+        when (name) {
+            "PDF टूल्स" -> {
+                Text("PDF चुनें और अपने डिवाइस के PDF रीडर में खोलें या साझा करें। फोटो को PDF में बदलना भी ऑफलाइन उपलब्ध है।", color = Color.Gray)
+                Button(onClick = { pdfPicker.launch("application/pdf") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("PDF चुनें") }
+                OutlinedButton(onClick = { multiPdfPicker.launch("application/pdf") }, modifier = Modifier.fillMaxWidth()) { Text("कई PDF चुनकर मर्ज करें") }
+                if (pdfUris.size > 1) Button(onClick = {
+                    try {
+                        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context)
+                        val files = pdfUris.mapIndexed { index, uri ->
+                            val file = File(context.cacheDir, "merge_$index.pdf")
+                            context.contentResolver.openInputStream(uri).use { input -> FileOutputStream(file).use { output -> input!!.copyTo(output) } }
+                            file
+                        }
+                        val output = File(context.cacheDir, "DigitalSaathi_Merged.pdf")
+                        val merger = com.tom_roush.pdfbox.multipdf.PDFMergerUtility()
+                        files.forEach { merger.addSource(it) }
+                        merger.destinationFileName = output.absolutePath
+                        merger.mergeDocuments(com.tom_roush.pdfbox.io.MemoryUsageSetting.setupMainMemoryOnly())
+                        val outUri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", output)
+                        status = "${files.size} PDF सफलतापूर्वक मर्ज हुईं।"
+                        share(outUri, "application/pdf", "मर्ज PDF साझा करें")
+                    } catch (e: Exception) { status = "PDF मर्ज नहीं हो पाई: ${e.localizedMessage ?: "त्रुटि"}" }
+                }, modifier = Modifier.fillMaxWidth()) { Text("चुनी PDF मर्ज करें") }
+                Button(onClick = { multiImagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Image, null); Spacer(Modifier.width(8.dp)); Text("एक या कई फोटो चुनें") }
+                if (chosenUri != null) {
+                    OutlinedButton(onClick = {
+                        try {
+                            val bmp = context.contentResolver.openInputStream(chosenUri!!).use { BitmapFactory.decodeStream(it) }
+                            if (bmp == null) { status = "फोटो पढ़ी नहीं जा सकी।" } else {
+                                val doc = PdfDocument()
+                                val sources = (if (imageUris.isNotEmpty()) imageUris else listOf(chosenUri!!))
+                                sources.forEachIndexed { index, imageUri ->
+                                    val source = context.contentResolver.openInputStream(imageUri).use { BitmapFactory.decodeStream(it) }
+                                    if (source != null) {
+                                        val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, index + 1).create())
+                                        val scale = minOf(555f / source.width, 802f / source.height)
+                                        val w = (source.width * scale).toInt(); val h = (source.height * scale).toInt()
+                                        page.canvas.drawBitmap(Bitmap.createScaledBitmap(source, w, h, true), (595-w)/2f, (842-h)/2f, null)
+                                        doc.finishPage(page)
+                                    }
+                                }
+                                val file = File(context.cacheDir, "DigitalSaathi_Images.pdf")
+                                FileOutputStream(file).use { doc.writeTo(it) }; doc.close()
+                                val out = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", file)
+                                status = "PDF तैयार है।"; share(out, "application/pdf", "PDF साझा करें")
+                            }
+                        } catch (e: Exception) { status = "PDF नहीं बन पाई: ${e.localizedMessage ?: "त्रुटि"}" }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("चुनी फोटो से PDF बनाएँ") }
+                    OutlinedButton(onClick = { share(chosenUri!!, "application/pdf", "PDF साझा करें") }, modifier = Modifier.fillMaxWidth()) { Text("चुनी PDF साझा करें") }
+                    OutlinedButton(onClick = {
+                        try {
+                            com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context)
+                            val source = File(context.cacheDir, "source_for_split.pdf")
+                            context.contentResolver.openInputStream(chosenUri!!).use { input -> FileOutputStream(source).use { output -> input!!.copyTo(output) } }
+                            val original = com.tom_roush.pdfbox.pdmodel.PDDocument.load(source)
+                            if (original.numberOfPages < 2) { status = "इस PDF में केवल एक पेज है।"; original.close() } else {
+                                val zipFile = File(context.cacheDir, "DigitalSaathi_SplitPages.zip")
+                                java.util.zip.ZipOutputStream(FileOutputStream(zipFile)).use { zip ->
+                                    for (pageIndex in 0 until original.numberOfPages) {
+                                        val onePage = com.tom_roush.pdfbox.pdmodel.PDDocument()
+                                        onePage.importPage(original.getPage(pageIndex))
+                                        val temp = File(context.cacheDir, "page_${pageIndex + 1}.pdf")
+                                        onePage.save(temp); onePage.close()
+                                        zip.putNextEntry(java.util.zip.ZipEntry("page_${pageIndex + 1}.pdf"))
+                                        temp.inputStream().use { it.copyTo(zip) }
+                                        zip.closeEntry()
+                                    }
+                                }
+                                original.close()
+                                val outUri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", zipFile)
+                                status = "PDF के अलग-अलग पेज ZIP में तैयार हैं।"
+                                share(outUri, "application/zip", "अलग PDF पेज साझा करें")
+                            }
+                        } catch (e: Exception) { status = "PDF पेज अलग नहीं हुए: ${e.localizedMessage ?: "त्रुटि"}" }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("हर पेज की अलग PDF बनाएँ") }
+                    OutlinedButton(onClick = {
+                        try {
+                            com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context)
+                            val source = File(context.cacheDir, "source_for_compress.pdf")
+                            context.contentResolver.openInputStream(chosenUri!!).use { input -> FileOutputStream(source).use { output -> input!!.copyTo(output) } }
+                            val document = com.tom_roush.pdfbox.pdmodel.PDDocument.load(source)
+                            val output = File(context.cacheDir, "DigitalSaathi_Optimized.pdf")
+                            document.save(output); document.close()
+                            val outUri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", output)
+                            status = "PDF दोबारा सेव हो गई। आकार में कमी की गारंटी नहीं है।"
+                            share(outUri, "application/pdf", "PDF साझा करें")
+                        } catch (e: Exception) { status = "PDF प्रोसेस नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}" }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("PDF दोबारा सेव करें") }
+                }
+            }
+            "फोटो टूल्स" -> {
+                Text("फोटो चुनें, फिर उसे JPEG में compress करके शेयर करें। यह प्रोसेस फोन पर होता है।", color = Color.Gray)
+                Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("फोटो चुनें") }
+                if (chosenUri != null) {
+                    OutlinedTextField(resizeWidth, { resizeWidth = it.filter(Char::isDigit).take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("नई फोटो की चौड़ाई (पिक्सेल)") }, singleLine = true)
+                    Text("JPEG गुणवत्ता: ${jpegQuality.toInt()}%", color = Navy)
+                    Slider(value = jpegQuality, onValueChange = { jpegQuality = it }, valueRange = 20f..95f)
+                    Button(onClick = {
+                        try {
+                            val bmp = context.contentResolver.openInputStream(chosenUri!!).use { BitmapFactory.decodeStream(it) }
+                            if (bmp == null) status = "फोटो पढ़ी नहीं जा सकी।" else {
+                                val targetW = (resizeWidth.toIntOrNull() ?: bmp.width).coerceIn(100, 5000)
+                                val targetH = (bmp.height.toFloat() * targetW / bmp.width).toInt().coerceAtLeast(1)
+                                val scaled = Bitmap.createScaledBitmap(bmp, targetW, targetH, true)
+                                val file = File(context.cacheDir, "DigitalSaathi_Compressed.jpg")
+                                FileOutputStream(file).use { scaled.compress(Bitmap.CompressFormat.JPEG, jpegQuality.toInt(), it) }
+                                val out = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", file)
+                                status = "JPEG फोटो तैयार है।"; share(out, "image/jpeg", "फोटो साझा करें")
+                            }
+                        } catch (e: Exception) { status = "फोटो तैयार नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}" }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("फोटो JPEG में सेव/शेयर करें") }
+                }
+            }
+            "QR और बिजनेस" -> {
+                Text("अपना टेक्स्ट, मोबाइल नंबर, वेबसाइट या UPI ID लिखकर बिना इंटरनेट QR कोड बनाएँ।", color = Color.Gray)
+                OutlinedTextField(qrText, { qrText = it }, Modifier.fillMaxWidth(), label = { Text("QR में डालने वाला टेक्स्ट") }, minLines = 2)
+                Button(onClick = {
+                    try {
+                        if (qrText.isBlank()) status = "पहले QR का टेक्स्ट लिखें।" else {
+                            val matrix = QRCodeWriter().encode(qrText, BarcodeFormat.QR_CODE, 720, 720)
+                            val bmp = Bitmap.createBitmap(720, 720, Bitmap.Config.ARGB_8888)
+                            for (x in 0 until 720) for (y in 0 until 720) bmp.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                            qrBitmap = bmp; status = "QR कोड तैयार है।"
+                        }
+                    } catch (e: Exception) { status = "QR नहीं बन पाया: ${e.localizedMessage ?: "त्रुटि"}" }
+                }, modifier = Modifier.fillMaxWidth()) { Text("ऑफलाइन QR बनाएँ") }
+                OutlinedButton(onClick = { qrImagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("फोटो से QR स्कैन करें (ऑफलाइन)") }
+                if (decodedQr.isNotBlank()) Text("स्कैन परिणाम: $decodedQr", color = Navy)
+                qrBitmap?.let { bmp ->
+                    Image(bmp.asImageBitmap(), null, Modifier.fillMaxWidth().height(230.dp), contentScale = ContentScale.Fit)
+                    OutlinedButton(onClick = {
+                        val out = writeBitmap(bmp, "DigitalSaathi_QR.jpg")
+                        share(out, "image/jpeg", "QR साझा करें")
+                    }, modifier = Modifier.fillMaxWidth()) { Text("QR शेयर करें") }
+                }
+            }
+            else -> {
+                Text("ऑफलाइन हिंदी/अंग्रेज़ी संदेश या आवेदन का टेक्स्ट लिखें, कॉपी करें या शेयर करें।", color = Color.Gray)
+                OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), label = { Text("अपना टेक्स्ट लिखें") }, minLines = 5)
+                Button(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Digital Saathi", text))
+                    status = "टेक्स्ट कॉपी हो गया।"
+                }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("टेक्स्ट कॉपी करें") }
+                OutlinedButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+                    context.startActivity(Intent.createChooser(send, "टेक्स्ट साझा करें"))
+                }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("टेक्स्ट साझा करें") }
+            }
+        }
+        Text(status, color = Blue, fontSize = 13.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2FC))) {
+            Text("ऑफलाइन फीचर के लिए इंटरनेट की जरूरत नहीं है। AI आधारित सुविधाएँ अलग ऑनलाइन अपडेट में जोड़ी जाएँगी।", Modifier.padding(14.dp), color = Navy, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+fun FormScreen() {
+    val tasks = listOf("आवेदन की अंतिम तारीख जांचें", "आधिकारिक नोटिफिकेशन पढ़ें", "पहचान पत्र तैयार रखें", "शैक्षणिक प्रमाणपत्र तैयार रखें", "फोटो और हस्ताक्षर तैयार रखें", "फीस और पात्रता जांचें")
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("form_saathi", Context.MODE_PRIVATE) }
+    val checked = remember { mutableStateListOf<Boolean>().apply { repeat(tasks.size) { add(prefs.getBoolean("task_$it", false)) } } }
+    var customTask by remember { mutableStateOf("") }
+    var customTasks by remember { mutableStateOf(prefs.getString("custom_tasks", "")!!.split("\n").filter { it.isNotBlank() }) }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Form Saathi", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
+        Text("आवेदन से पहले यह सामान्य चेकलिस्ट पूरी करें।", color = Color.Gray)
+        Spacer(Modifier.height(14.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.padding(14.dp)) {
+                Text("आवेदन चेकलिस्ट", fontWeight = FontWeight.Bold, color = Navy)
+                Spacer(Modifier.height(8.dp))
+                tasks.forEachIndexed { i, task ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked[i], { value ->
+                            checked[i] = value
+                            prefs.edit().putBoolean("task_$i", value).apply()
+                        })
+                        Text(task, fontSize = 14.sp)
+                    }
+                }
+                Text("${checked.count { it }} / ${tasks.size} पूरे", color = Blue, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("अपनी चेकलिस्ट", fontWeight = FontWeight.Bold, color = Navy)
+        OutlinedTextField(customTask, { customTask = it }, modifier = Modifier.fillMaxWidth(), label = { Text("नया काम लिखें") }, singleLine = true)
+        Button(onClick = { if (customTask.isNotBlank()) { customTasks = customTasks + customTask.trim(); prefs.edit().putString("custom_tasks", customTasks.joinToString("\n")).apply(); customTask = "" } }, enabled = customTask.isNotBlank()) { Text("चेकलिस्ट में जोड़ें") }
+        customTasks.forEachIndexed { i, task -> Row(verticalAlignment = Alignment.CenterVertically) { Text("• $task", Modifier.weight(1f)); IconButton(onClick = { customTasks = customTasks.filterIndexed { ix, _ -> ix != i }; prefs.edit().putString("custom_tasks", customTasks.joinToString("\n")).apply() }) { Icon(Icons.Default.Delete, "हटाएँ") } } }
+        Spacer(Modifier.height(12.dp))
+        Text("जरूरी: यह सामान्य चेकलिस्ट है। हर भर्ती/योजना की असली शर्तें उसके आधिकारिक नोटिफिकेशन से ही जांचें।", fontSize = 12.sp, color = Color.Gray)
+    }
+}
+
+@Composable
+fun ExamScreen() {
+    val questions = listOf(
+        "भारत का संविधान कब लागू हुआ?" to listOf("15 अगस्त 1947", "26 जनवरी 1950", "2 अक्टूबर 1950", "26 नवंबर 1949"),
+        "हरियाणा राज्य का गठन कब हुआ?" to listOf("1 नवंबर 1966", "1 जनवरी 1965", "15 अगस्त 1947", "26 जनवरी 1950"),
+        "भारत की राजधानी कौन-सी है?" to listOf("मुंबई", "जयपुर", "नई दिल्ली", "लखनऊ"),
+        "भारत का राष्ट्रीय पशु कौन है?" to listOf("शेर", "बाघ", "हाथी", "हिरण"),
+        "भारत का राष्ट्रीय पक्षी कौन है?" to listOf("तोता", "कबूतर", "मोर", "हंस"),
+        "लोकसभा का सामान्य कार्यकाल कितना है?" to listOf("4 वर्ष", "5 वर्ष", "6 वर्ष", "7 वर्ष"),
+        "भारत में गणतंत्र दिवस कब मनाया जाता है?" to listOf("15 अगस्त", "26 जनवरी", "2 अक्टूबर", "14 नवंबर"),
+        "हरियाणा की राजधानी क्या है?" to listOf("गुरुग्राम", "रोहतक", "चंडीगढ़", "हिसार"),
+        "भारत की मुद्रा क्या है?" to listOf("डॉलर", "रुपया", "टका", "येन"),
+        "सौरमंडल का सबसे बड़ा ग्रह कौन-सा है?" to listOf("मंगल", "पृथ्वी", "बृहस्पति", "शुक्र"),
+        "पानी का रासायनिक सूत्र क्या है?" to listOf("CO2", "H2O", "O2", "NaCl"),
+        "कंप्यूटर का मस्तिष्क किसे कहते हैं?" to listOf("RAM", "CPU", "Monitor", "Keyboard"),
+        "भारत के प्रथम प्रधानमंत्री कौन थे?" to listOf("महात्मा गांधी", "जवाहरलाल नेहरू", "सरदार पटेल", "डॉ. राजेंद्र प्रसाद"),
+        "ताजमहल किस शहर में है?" to listOf("दिल्ली", "जयपुर", "आगरा", "लखनऊ"),
+        "विश्व पर्यावरण दिवस कब है?" to listOf("5 जून", "1 मई", "10 दिसंबर", "22 अप्रैल"),
+        "हरियाणा का प्रसिद्ध लोकनृत्य कौन-सा है?" to listOf("गरबा", "घूमर", "धमाल", "भांगड़ा"),
+        "भारत का राष्ट्रीय फूल कौन-सा है?" to listOf("गुलाब", "कमल", "गेंदा", "चमेली"),
+        "मानव शरीर में रक्त पंप कौन करता है?" to listOf("फेफड़े", "गुर्दे", "हृदय", "यकृत"),
+        "किस ग्रह को लाल ग्रह कहते हैं?" to listOf("शुक्र", "मंगल", "शनि", "बुध"),
+        "भारत का स्वतंत्रता दिवस कब है?" to listOf("26 जनवरी", "15 अगस्त", "2 अक्टूबर", "14 अप्रैल")
+    )
+    val answers = listOf(1, 0, 2, 1, 2, 1, 1, 2, 1, 2, 1, 1, 1, 2, 0, 2, 1, 2, 1, 1)
+    var index by remember { mutableIntStateOf(0) }
+    var selected by remember { mutableIntStateOf(-1) }
+    var score by remember { mutableIntStateOf(0) }
+    var finished by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Exam Saathi", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
+        Text("सामान्य ज्ञान • छोटा अभ्यास टेस्ट", color = Color.Gray)
+        if (finished) {
+            Text("टेस्ट पूरा हुआ!", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Navy)
+            Text("आपका स्कोर: $score / ${questions.size}", fontSize = 20.sp, color = Blue)
+            Button(onClick = { index = 0; selected = -1; score = 0; finished = false }) { Text("दोबारा टेस्ट दें") }
+        } else {
+            LinearProgressIndicator(progress = { (index + 1).toFloat() / questions.size }, modifier = Modifier.fillMaxWidth())
+            Text("प्रश्न ${index + 1} / ${questions.size}", color = Blue, fontWeight = FontWeight.Bold)
+            Text(questions[index].first, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Navy)
+            questions[index].second.forEachIndexed { i, option ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { selected = i },
+                    colors = CardDefaults.cardColors(containerColor = if (selected == i) Color(0xFFDCEBFF) else Color.White)
+                ) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected == i, { selected = i })
+                        Text(option)
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    if (selected == answers[index]) score++
+                    if (index == questions.lastIndex) finished = true else { index++; selected = -1 }
+                },
+                enabled = selected >= 0,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (index == questions.lastIndex) "परिणाम देखें" else "अगला प्रश्न") }
+        }
+        Text("20 सामान्य ज्ञान अभ्यास प्रश्न • यह अभ्यास सेट है, आधिकारिक परीक्षा प्रश्नपत्र नहीं।", color = Color.Gray, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun ProfileScreen() {
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Digital Saathi", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
+        Text("Version 1.2 • Offline First", color = Blue)
+        Text("ऐप के शामिल PDF, फोटो, QR, फॉर्म, क्विज़ और टेक्स्ट फीचर फोन पर ऑफलाइन चलते हैं।", color = Color.Gray)
+    }
+}
