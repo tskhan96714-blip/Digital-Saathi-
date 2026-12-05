@@ -12,8 +12,8 @@ android {
         applicationId = "com.digitalsaathi.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8"
     }
 
     compileOptions {
@@ -40,5 +40,6 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
