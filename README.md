@@ -47,3 +47,11 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Build status
 This is the fresh Android project package. It has not yet been compiled into an APK in this environment. Build it with the included GitHub Actions workflow or Android/Gradle toolchain.
+
+
+## Version 1.3 additions
+- All-in-one home screen shortcuts for common tools.
+- Passport photo maker: creates an A4 PDF with twenty 35 × 45 mm photo placements from a selected image.
+- Existing PDF, photo resize/JPEG export, QR, form checklist, quiz, and text tools retained.
+
+Print note: select Actual Size / 100% in the printer dialog to preserve the nominal photo dimensions. Check the requirements of the destination form before submitting.

@@ -145,6 +145,10 @@ fun HomeScreen(search: String, onSearch: (String) -> Unit, onTool: (String) -> U
                     HomeTile("फॉर्म सहायक", "चेकलिस्ट बनाएं", Icons.Default.Assignment, Modifier.weight(1f)) { onTab("फॉर्म") }
                     HomeTile("मॉक टेस्ट", "ज्ञान परखें", Icons.Default.Quiz, Modifier.weight(1f)) { onTab("एग्जाम") }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomeTile("पासपोर्ट फोटो", "प्रिंट शीट बनाएँ", Icons.Default.Badge, Modifier.weight(1f)) { onTool("पासपोर्ट फोटो मेकर") }
+                    HomeTile("QR टूल", "QR बनाएँ/पढ़ें", Icons.Default.QrCode, Modifier.weight(1f)) { onTool("QR और बिजनेस") }
+                }
             }
         }
         item { SectionTitle("आपके लिए", null, null) }
@@ -186,8 +190,9 @@ data class ToolItem(val title: String, val desc: String, val icon: androidx.comp
 fun ToolsScreen(search: String, onSearch: (String) -> Unit, onTool: (String) -> Unit) {
     val tools = listOf(
         ToolItem("PDF टूल्स", "PDF खोलें और साझा करें", Icons.Default.PictureAsPdf),
-        ToolItem("फोटो टूल्स", "फोन से फोटो चुनें और देखें", Icons.Default.Image),
-        ToolItem("QR और बिजनेस", "बिजनेस उपयोग के टूल्स", Icons.Default.QrCode),
+        ToolItem("फोटो टूल्स", "फोटो का आकार और JPEG गुणवत्ता बदलें", Icons.Default.Image),
+        ToolItem("पासपोर्ट फोटो मेकर", "एक A4 शीट पर 20 फोटो तैयार करें", Icons.Default.Badge),
+        ToolItem("QR और बिजनेस", "QR बनाएँ और फोटो से पढ़ें", Icons.Default.QrCode),
         ToolItem("टेक्स्ट सहायक", "आवेदन और संदेश लिखें", Icons.Default.EditNote)
     ).filter { it.title.contains(search, true) || it.desc.contains(search, true) || search.isBlank() }
     Column(Modifier.padding(16.dp)) {
@@ -358,6 +363,64 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                         } catch (e: Exception) { status = "PDF प्रोसेस नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}" }
                     }, modifier = Modifier.fillMaxWidth()) { Text("PDF दोबारा सेव करें") }
                 }
+            }
+            "पासपोर्ट फोटो मेकर" -> {
+                Text("एक फोटो चुनें और A4 शीट पर 20 पासपोर्ट-साइज फोटो वाली PDF बनाएँ। प्रोसेस फोन पर ऑफलाइन होगा।", color = Color.Gray)
+                Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("फोटो चुनें")
+                }
+                if (chosenUri != null) {
+                    Text("चुनी गई फोटो से 35 × 45 mm के 20 फोटो बनेंगे।", color = Blue)
+                    Button(onClick = {
+                        try {
+                            val source = context.contentResolver.openInputStream(chosenUri!!).use { BitmapFactory.decodeStream(it) }
+                            if (source == null) {
+                                status = "फोटो पढ़ी नहीं जा सकी।"
+                            } else {
+                                val targetRatio = 35f / 45f
+                                val sourceRatio = source.width.toFloat() / source.height.toFloat()
+                                val crop = if (sourceRatio > targetRatio) {
+                                    val cropWidth = (source.height * targetRatio).toInt().coerceAtLeast(1)
+                                    Bitmap.createBitmap(source, (source.width - cropWidth) / 2, 0, cropWidth, source.height)
+                                } else {
+                                    val cropHeight = (source.width / targetRatio).toInt().coerceAtLeast(1)
+                                    Bitmap.createBitmap(source, 0, (source.height - cropHeight) / 2, source.width, cropHeight)
+                                }
+                                val doc = PdfDocument()
+                                val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+                                val photoW = 99f
+                                val photoH = 127.5f
+                                val gapX = 12f
+                                val gapY = 12f
+                                val totalW = 4 * photoW + 3 * gapX
+                                val totalH = 5 * photoH + 4 * gapY
+                                val startX = (595f - totalW) / 2f
+                                val startY = (842f - totalH) / 2f
+                                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                                for (row in 0 until 5) for (col in 0 until 4) {
+                                    val left = startX + col * (photoW + gapX)
+                                    val top = startY + row * (photoH + gapY)
+                                    val rect = android.graphics.RectF(left, top, left + photoW, top + photoH)
+                                    page.canvas.drawBitmap(crop, null, rect, paint)
+                                    paint.style = android.graphics.Paint.Style.STROKE
+                                    paint.strokeWidth = 0.7f
+                                    page.canvas.drawRect(rect, paint)
+                                    paint.style = android.graphics.Paint.Style.FILL
+                                }
+                                doc.finishPage(page)
+                                val output = File(context.cacheDir, "DigitalSaathi_Passport_Photos.pdf")
+                                FileOutputStream(output).use { doc.writeTo(it) }
+                                doc.close()
+                                val outUri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", output)
+                                status = "20 पासपोर्ट-साइज फोटो की A4 PDF तैयार है। प्रिंट करने से पहले प्रिंटर में Actual Size / 100% चुनें।"
+                                share(outUri, "application/pdf", "पासपोर्ट फोटो PDF साझा करें")
+                            }
+                        } catch (e: Exception) {
+                            status = "फोटो शीट नहीं बन पाई: ${e.localizedMessage ?: "त्रुटि"}"
+                        }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = chosenUri != null) { Text("20 फोटो की A4 PDF बनाएँ") }
+                }
+                Text("नोट: यह सामान्य 35 × 45 mm लेआउट है। किसी आवेदन में अलग फोटो-साइज मांगा हो तो उसी निर्देश का पालन करें।", color = Color.Gray, fontSize = 12.sp)
             }
             "फोटो टूल्स" -> {
                 Text("फोटो चुनें, फिर उसे JPEG में compress करके शेयर करें। यह प्रोसेस फोन पर होता है।", color = Color.Gray)
@@ -532,7 +595,7 @@ fun ExamScreen() {
 fun ProfileScreen() {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Digital Saathi", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
-        Text("Version 1.2 • Offline First", color = Blue)
-        Text("ऐप के शामिल PDF, फोटो, QR, फॉर्म, क्विज़ और टेक्स्ट फीचर फोन पर ऑफलाइन चलते हैं।", color = Color.Gray)
+        Text("Version 1.3 • All-in-One • Offline First", color = Blue)
+        Text("ऐप में PDF, फोटो, पासपोर्ट फोटो शीट, QR, फॉर्म, क्विज़ और टेक्स्ट टूल्स शामिल हैं। मुख्य टूल्स फोन पर ऑफलाइन चलते हैं।", color = Color.Gray)
     }
 }
