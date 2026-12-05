@@ -31,6 +31,11 @@ import android.content.Intent
 import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Matrix
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.pdf.PdfDocument
 import java.io.File
 import java.io.FileOutputStream
@@ -165,7 +170,7 @@ fun HomeScreen(search: String, onSearch: (String) -> Unit, onTool: (String) -> U
                 }
             }
         }
-        item { Text("Digital Saathi • Version 1.0", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.fillMaxWidth()) }
+        item { Text("Digital Saathi • Version 1.5", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.fillMaxWidth()) }
     }
 }
 
@@ -195,7 +200,7 @@ data class ToolItem(val title: String, val desc: String, val icon: androidx.comp
 fun ToolsScreen(search: String, onSearch: (String) -> Unit, onTool: (String) -> Unit) {
     val tools = listOf(
         ToolItem("PDF टूल्स", "PDF खोलें और साझा करें", Icons.Default.PictureAsPdf),
-        ToolItem("फोटो टूल्स", "फोटो का आकार और JPEG गुणवत्ता बदलें", Icons.Default.Image),
+        ToolItem("फोटो टूल्स", "फोटो ब्राइटनेस, कॉन्ट्रास्ट, रोटेट और रिसाइज करें", Icons.Default.Image),
         ToolItem("पासपोर्ट फोटो मेकर", "एक A4 शीट पर 20 फोटो तैयार करें", Icons.Default.Badge),
         ToolItem("QR और बिजनेस", "QR बनाएँ और फोटो से पढ़ें", Icons.Default.QrCode),
         ToolItem("टेक्स्ट सहायक", "आवेदन और संदेश लिखें", Icons.Default.EditNote)
@@ -232,6 +237,9 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
     var imageUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var resizeWidth by remember { mutableStateOf("1200") }
     var jpegQuality by remember { mutableFloatStateOf(75f) }
+    var photoBrightness by remember { mutableFloatStateOf(0f) }
+    var photoContrast by remember { mutableFloatStateOf(1f) }
+    var photoRotation by remember { mutableIntStateOf(0) }
     var decodedQr by remember { mutableStateOf("") }
     var pdfUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -474,26 +482,45 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                 Text("नोट: यह सामान्य 35 × 45 mm लेआउट है। किसी आवेदन में अलग फोटो-साइज मांगा हो तो उसी निर्देश का पालन करें।", color = Color.Gray, fontSize = 12.sp)
             }
             "फोटो टूल्स" -> {
-                Text("फोटो चुनें, फिर उसे JPEG में compress करके शेयर करें। यह प्रोसेस फोन पर होता है।", color = Color.Gray)
+                Text("ऑफलाइन फोटो एडिटर: ब्राइटनेस, कॉन्ट्रास्ट, रोटेट, रिसाइज और JPEG क्वालिटी।", color = Color.Gray)
                 Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("फोटो चुनें") }
                 if (chosenUri != null) {
+                    Text("ब्राइटनेस: ${photoBrightness.toInt()}", color = Navy)
+                    Slider(value = photoBrightness, onValueChange = { photoBrightness = it }, valueRange = -100f..100f)
+                    Text("कॉन्ट्रास्ट: ${(photoContrast * 100).toInt()}%", color = Navy)
+                    Slider(value = photoContrast, onValueChange = { photoContrast = it }, valueRange = 0.5f..2f)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { photoRotation = (photoRotation + 90) % 360 }) { Text("90° घुमाएँ") }
+                        OutlinedButton(onClick = { photoBrightness = 0f; photoContrast = 1f; photoRotation = 0; resizeWidth = "1200"; jpegQuality = 85f }) { Text("रीसेट") }
+                    }
                     OutlinedTextField(resizeWidth, { resizeWidth = it.filter(Char::isDigit).take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("नई फोटो की चौड़ाई (पिक्सेल)") }, singleLine = true)
                     Text("JPEG गुणवत्ता: ${jpegQuality.toInt()}%", color = Navy)
-                    Slider(value = jpegQuality, onValueChange = { jpegQuality = it }, valueRange = 20f..95f)
+                    Slider(value = jpegQuality, onValueChange = { jpegQuality = it }, valueRange = 20f..100f)
                     Button(onClick = {
                         try {
-                            val bmp = context.contentResolver.openInputStream(chosenUri!!).use { BitmapFactory.decodeStream(it) }
-                            if (bmp == null) status = "फोटो पढ़ी नहीं जा सकी।" else {
-                                val targetW = (resizeWidth.toIntOrNull() ?: bmp.width).coerceIn(100, 5000)
-                                val targetH = (bmp.height.toFloat() * targetW / bmp.width).toInt().coerceAtLeast(1)
-                                val scaled = Bitmap.createScaledBitmap(bmp, targetW, targetH, true)
-                                val file = File(context.cacheDir, "DigitalSaathi_Compressed.jpg")
-                                FileOutputStream(file).use { scaled.compress(Bitmap.CompressFormat.JPEG, jpegQuality.toInt(), it) }
+                            val source = context.contentResolver.openInputStream(chosenUri!!).use { BitmapFactory.decodeStream(it) }
+                            if (source == null) status = "फोटो पढ़ी नहीं जा सकी।" else {
+                                val matrix = Matrix().apply { postRotate(photoRotation.toFloat()) }
+                                val rotated = if (photoRotation == 0) source else Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+                                val adjusted = Bitmap.createBitmap(rotated.width, rotated.height, Bitmap.Config.ARGB_8888)
+                                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                    val c = photoContrast
+                                    val b = photoBrightness * 2.55f
+                                    colorFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
+                                        c,0f,0f,0f,b, 0f,c,0f,0f,b, 0f,0f,c,0f,b, 0f,0f,0f,1f,0f
+                                    )))
+                                }
+                                Canvas(adjusted).drawBitmap(rotated, 0f, 0f, paint)
+                                val targetW = (resizeWidth.toIntOrNull() ?: adjusted.width).coerceIn(100, 5000)
+                                val targetH = (adjusted.height.toFloat() * targetW / adjusted.width).toInt().coerceAtLeast(1)
+                                val scaled = Bitmap.createScaledBitmap(adjusted, targetW, targetH, true)
+                                val file = File(context.cacheDir, "DigitalSaathi_Edited.jpg")
+                                FileOutputStream(file).use { if (!scaled.compress(Bitmap.CompressFormat.JPEG, jpegQuality.toInt(), it)) throw IllegalStateException("JPEG सेव नहीं हुई") }
                                 val out = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", file)
-                                status = "JPEG फोटो तैयार है।"; share(out, "image/jpeg", "फोटो साझा करें")
+                                status = "एडिट की गई फोटो तैयार है।"; share(out, "image/jpeg", "एडिट फोटो साझा करें")
                             }
                         } catch (e: Exception) { status = "फोटो तैयार नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}" }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("फोटो JPEG में सेव/शेयर करें") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("एडिट फोटो सेव/शेयर करें") }
                 }
             }
             "QR और बिजनेस" -> {
@@ -542,39 +569,52 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
 
 @Composable
 fun FormScreen() {
-    val tasks = listOf("आवेदन की अंतिम तारीख जांचें", "आधिकारिक नोटिफिकेशन पढ़ें", "पहचान पत्र तैयार रखें", "शैक्षणिक प्रमाणपत्र तैयार रखें", "फोटो और हस्ताक्षर तैयार रखें", "फीस और पात्रता जांचें")
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("form_saathi", Context.MODE_PRIVATE) }
+    var applicant by remember { mutableStateOf(prefs.getString("applicant", "") ?: "") }
+    var mobile by remember { mutableStateOf(prefs.getString("mobile", "") ?: "") }
+    var email by remember { mutableStateOf(prefs.getString("email", "") ?: "") }
+    var application by remember { mutableStateOf(prefs.getString("application", "") ?: "") }
+    var address by remember { mutableStateOf(prefs.getString("address", "") ?: "") }
+    var notes by remember { mutableStateOf(prefs.getString("notes", "") ?: "") }
+    var status by remember { mutableStateOf("जानकारी फोन में सेव रख सकते हैं।") }
+    val tasks = listOf("आवेदन की अंतिम तारीख जांचें", "आधिकारिक नोटिफिकेशन पढ़ें", "पहचान पत्र तैयार रखें", "शैक्षणिक प्रमाणपत्र तैयार रखें", "फोटो और हस्ताक्षर तैयार रखें", "फीस और पात्रता जांचें")
     val checked = remember { mutableStateListOf<Boolean>().apply { repeat(tasks.size) { add(prefs.getBoolean("task_$it", false)) } } }
-    var customTask by remember { mutableStateOf("") }
-    var customTasks by remember { mutableStateOf(prefs.getString("custom_tasks", "")!!.split("\n").filter { it.isNotBlank() }) }
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    fun formText() = "आवेदक: $applicant\nमोबाइल: $mobile\nईमेल: $email\nआवेदन: $application\nपता: $address\nनोट्स: $notes\nचेकलिस्ट: ${tasks.mapIndexedNotNull { i, t -> if (checked[i]) t else null }.joinToString(", ")}"
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Form Saathi", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
-        Text("आवेदन से पहले यह सामान्य चेकलिस्ट पूरी करें।", color = Color.Gray)
-        Spacer(Modifier.height(14.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Column(Modifier.padding(14.dp)) {
-                Text("आवेदन चेकलिस्ट", fontWeight = FontWeight.Bold, color = Navy)
-                Spacer(Modifier.height(8.dp))
-                tasks.forEachIndexed { i, task ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked[i], { value ->
-                            checked[i] = value
-                            prefs.edit().putBoolean("task_$i", value).apply()
-                        })
-                        Text(task, fontSize = 14.sp)
-                    }
-                }
-                Text("${checked.count { it }} / ${tasks.size} पूरे", color = Blue, fontWeight = FontWeight.Bold)
+        Text("अपनी सामान्य आवेदन जानकारी भरें, फोन में सेव करें और कॉपी/शेयर करें।", color = Color.Gray)
+        OutlinedTextField(applicant, { applicant = it }, Modifier.fillMaxWidth(), label = { Text("पूरा नाम") }, singleLine = true)
+        OutlinedTextField(mobile, { mobile = it.filter(Char::isDigit).take(10) }, Modifier.fillMaxWidth(), label = { Text("मोबाइल नंबर") }, singleLine = true)
+        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("ईमेल") }, singleLine = true)
+        OutlinedTextField(application, { application = it }, Modifier.fillMaxWidth(), label = { Text("किस योजना/भर्ती/फॉर्म के लिए") }, singleLine = true)
+        OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("पता") }, minLines = 2)
+        OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("अन्य जानकारी / नोट्स") }, minLines = 2)
+        Button(onClick = {
+            prefs.edit().putString("applicant", applicant).putString("mobile", mobile).putString("email", email)
+                .putString("application", application).putString("address", address).putString("notes", notes).apply()
+            status = "जानकारी इस फोन में सेव हो गई।"
+        }, modifier = Modifier.fillMaxWidth()) { Text("जानकारी सेव करें") }
+        OutlinedButton(onClick = {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Digital Saathi Form", formText()))
+            status = "फॉर्म की जानकारी कॉपी हो गई।"
+        }, modifier = Modifier.fillMaxWidth()) { Text("जानकारी कॉपी करें") }
+        OutlinedButton(onClick = {
+            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, formText()) }
+            context.startActivity(Intent.createChooser(send, "फॉर्म जानकारी साझा करें"))
+        }, modifier = Modifier.fillMaxWidth()) { Text("जानकारी शेयर करें") }
+        Text(status, color = Blue, fontSize = 13.sp)
+        Divider()
+        Text("आवेदन चेकलिस्ट", fontWeight = FontWeight.Bold, color = Navy)
+        tasks.forEachIndexed { i, task ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked[i], { value -> checked[i] = value; prefs.edit().putBoolean("task_$i", value).apply() })
+                Text(task, fontSize = 14.sp)
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text("अपनी चेकलिस्ट", fontWeight = FontWeight.Bold, color = Navy)
-        OutlinedTextField(customTask, { customTask = it }, modifier = Modifier.fillMaxWidth(), label = { Text("नया काम लिखें") }, singleLine = true)
-        Button(onClick = { if (customTask.isNotBlank()) { customTasks = customTasks + customTask.trim(); prefs.edit().putString("custom_tasks", customTasks.joinToString("\n")).apply(); customTask = "" } }, enabled = customTask.isNotBlank()) { Text("चेकलिस्ट में जोड़ें") }
-        customTasks.forEachIndexed { i, task -> Row(verticalAlignment = Alignment.CenterVertically) { Text("• $task", Modifier.weight(1f)); IconButton(onClick = { customTasks = customTasks.filterIndexed { ix, _ -> ix != i }; prefs.edit().putString("custom_tasks", customTasks.joinToString("\n")).apply() }) { Icon(Icons.Default.Delete, "हटाएँ") } } }
-        Spacer(Modifier.height(12.dp))
-        Text("जरूरी: यह सामान्य चेकलिस्ट है। हर भर्ती/योजना की असली शर्तें उसके आधिकारिक नोटिफिकेशन से ही जांचें।", fontSize = 12.sp, color = Color.Gray)
+        Text("${checked.count { it }} / ${tasks.size} काम पूरे", color = Blue, fontWeight = FontWeight.Bold)
+        Text("ध्यान दें: यह फॉर्म विवरण तैयार/सेव करता है; सरकारी पोर्टल पर अपने-आप जमा नहीं करता। संवेदनशील पहचान/बैंक जानकारी यहाँ न भरें।", fontSize = 12.sp, color = Color.Gray)
     }
 }
 
@@ -646,7 +686,7 @@ fun ExamScreen() {
 fun ProfileScreen() {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Digital Saathi", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
-        Text("Version 1.3 • All-in-One • Offline First", color = Blue)
+        Text("Version 1.5 • All-in-One • Offline First", color = Blue)
         Text("ऐप में PDF, फोटो, पासपोर्ट फोटो शीट, QR, फॉर्म, क्विज़ और टेक्स्ट टूल्स शामिल हैं। मुख्य टूल्स फोन पर ऑफलाइन चलते हैं।", color = Color.Gray)
     }
 }
