@@ -610,7 +610,7 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                                 } catch (e: Exception) {
                                     Handler(Looper.getMainLooper()).post {
                                         aiBusy = false
-                                        status = "AI Enhance नहीं चला: \${e.localizedMessage ?: "मॉडल/इंटरनेट त्रुटि"}"
+                                        status = "AI Enhance नहीं चला: ${e.localizedMessage ?: "मॉडल/इंटरनेट त्रुटि"}"
                                     }
                                 }
                             }.start()
@@ -636,7 +636,7 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                                             share(out, "image/png", "AI 2x Upscale")
                                         }
                                     } catch (e: Exception) {
-                                        Handler(Looper.getMainLooper()).post { aiBusy = false; status = "2× Upscale विफल: \${e.localizedMessage ?: "त्रुटि"}" }
+                                        Handler(Looper.getMainLooper()).post { aiBusy = false; status = "2× Upscale विफल: ${e.localizedMessage ?: "त्रुटि"}" }
                                     }
                                 }.start()
                             }
@@ -660,7 +660,7 @@ fun ToolDetail(name: String, onBack: () -> Unit) {
                                             share(out, "image/png", "AI 4x Upscale")
                                         }
                                     } catch (e: Exception) {
-                                        Handler(Looper.getMainLooper()).post { aiBusy = false; status = "4× Upscale विफल: \${e.localizedMessage ?: "त्रुटि"}" }
+                                        Handler(Looper.getMainLooper()).post { aiBusy = false; status = "4× Upscale विफल: ${e.localizedMessage ?: "त्रुटि"}" }
                                     }
                                 }.start()
                             }
