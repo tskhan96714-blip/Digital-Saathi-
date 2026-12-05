@@ -72,6 +72,11 @@ fun DigitalSaathiPublicApp() {
     var busy by remember { mutableStateOf(false) }
     var output by remember { mutableStateOf<Uri?>(null) }
     var outputName by remember { mutableStateOf("") }
+    var outputMime by remember { mutableStateOf("application/pdf") }
+    var photoRotation by remember { mutableFloatStateOf(0f) }
+    var photoBrightness by remember { mutableFloatStateOf(0f) }
+    var photoContrast by remember { mutableFloatStateOf(1f) }
+    var photoTargetKb by remember { mutableStateOf("200") }
     var aadhaarFront by remember { mutableStateOf<Uri?>(null) }
     var aadhaarBack by remember { mutableStateOf<Uri?>(null) }
     var enhance by remember { mutableStateOf(true) }
@@ -214,6 +219,7 @@ fun DigitalSaathiPublicApp() {
                     HomeAction("PDF मर्ज करें", "कई PDF को एक फाइल बनाएं", Icons.Default.MergeType) { screen = "merge" }
                     HomeAction("ID Photo (Front + Back)", "ID की आगे और पीछे वाली फोटो एक पेज पर लगाएं", Icons.Default.CreditCard) { screen = "aadhaar" }
                     HomeAction("PDF Tools", "PDF घुमाएं और फाइल का आकार घटाएं", Icons.Default.Tune) { screen = "pdf_tools" }
+                    HomeAction("Photo Studio", "फोटो Rotate, Enhance और KB में Compress करें", Icons.Default.Image) { screen = "photo_tools" }
                     Spacer(Modifier.height(12.dp))
                     Text("Digital Saathi Public Edition • 2.0", color = Color.Gray, fontSize = 11.sp)
                 } else if (screen == "photos") {
@@ -351,6 +357,46 @@ fun DigitalSaathiPublicApp() {
                         } catch (e: Exception) { message = "PDF compress नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}" }
                         finally { busy = false }
                     }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && !busy) { Text("PDF का आकार घटाएं") }
+                } else if (screen == "photo_tools") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Photo Studio", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("फोटो फोन पर ही edit और compress करें।", color = Color.Gray, fontSize = 13.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text(if (photos.isEmpty()) "फोटो चुनें" else "दूसरी फोटो चुनें")
+                    }
+                    if (photos.isNotEmpty()) {
+                        Text("चुनी गई फोटो: 1", color = Blue)
+                        Text("Rotation: ${photoRotation.toInt()}°")
+                        Slider(value = photoRotation, onValueChange = { photoRotation = it }, valueRange = 0f..360f)
+                        Text("Brightness: ${photoBrightness.toInt()}")
+                        Slider(value = photoBrightness, onValueChange = { photoBrightness = it }, valueRange = -80f..80f)
+                        Text("Contrast: ${"%.1f".format(photoContrast)}")
+                        Slider(value = photoContrast, onValueChange = { photoContrast = it }, valueRange = 0.5f..2f)
+                        OutlinedTextField(value = photoTargetKb, onValueChange = { photoTargetKb = it.filter(Char::isDigit).take(5) }, label = { Text("Target KB (उदाहरण: 200)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick = {
+                        val uri = photos.firstOrNull()
+                        val target = photoTargetKb.toLongOrNull()
+                        if (uri == null || target == null || target < 10L || busy) { message = "फोटो चुनें और 10 KB से बड़ा लक्ष्य लिखें"; return@Button }
+                        busy = true
+                        try {
+                            val original = readBitmap(uri)
+                            val edited = AdvancedPdfTools.transformPhoto(original, photoRotation, photoBrightness, photoContrast, 3000, 4000)
+                            val dest = File(context.cacheDir, "DigitalSaathi_Photo_${System.currentTimeMillis()}.jpg")
+                            val actual = AdvancedPdfTools.compressPhotoToTarget(edited, target * 1024L, dest)
+                            original.recycle()
+                            edited.recycle()
+                            output = publishFile(dest, "image/jpeg")
+                            outputName = "Edited Photo"
+                            outputMime = "image/jpeg"
+                            message = "फोटो सेव हुई: ${actual / 1024} KB. यदि लक्ष्य हासिल न हुआ हो तो गुणवत्ता/आकार की सीमा हो सकती है।"
+                        } catch (e: Exception) { message = "फोटो प्रोसेस नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy = false }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = photos.isNotEmpty() && !busy) {
+                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("फोटो Edit और Compress करें")
+                    }
                 } else if (screen == "aadhaar") {
                     Spacer(Modifier.height(12.dp))
                     Text("ID Photo – Front & Back", fontSize=21.sp, fontWeight=FontWeight.Bold, color=Ink)
@@ -391,7 +437,7 @@ fun DigitalSaathiPublicApp() {
                         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment=Alignment.CenterVertically) {
                             Icon(Icons.Default.CheckCircle, null, tint=Color(0xFF237A43))
                             Text(" ${outputName} तैयार है", Modifier.weight(1f), color=Ink, fontWeight=FontWeight.SemiBold)
-                            TextButton(onClick={share(output!!,"application/pdf")}) { Text("शेयर") }
+                            TextButton(onClick={share(output!!,outputMime)}) { Text("शेयर") }
                         }
                     }
                 }
