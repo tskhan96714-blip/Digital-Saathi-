@@ -29,6 +29,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -284,7 +286,7 @@ fun DigitalSaathiPublicApp() {
                 )
             }
         ) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp)) {
+            Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp).then(if (screen == "home") Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
                 if (screen == "home") {
                     Spacer(Modifier.height(14.dp))
                     Card(colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(22.dp)) {
@@ -616,7 +618,9 @@ fun DigitalSaathiPublicApp() {
                         try {
                             val source=AdvancedPdfTools.load(context,uri)
                             val dest=File(context.cacheDir,"DigitalSaathi_Cropped_${System.currentTimeMillis()}.pdf")
-                            source.pages.forEachIndexed { i,p -> val box=p.mediaBox; AdvancedPdfTools.crop(source,listOf(i),box.width*.05f,box.height*.05f,box.width*.95f,box.height*.95f,dest) }
+                            val indexes=(0 until source.numberOfPages).toList()
+                            val first=source.getPage(0).mediaBox
+                            AdvancedPdfTools.crop(source,indexes,first.width*.05f,first.height*.05f,first.width*.95f,first.height*.95f,dest)
                             source.close()
                             output=publishFile(dest,"application/pdf");outputName="Cropped PDF";message="हर पेज के चारों ओर 5% margin crop किया गया।"
                         }catch(e:Exception){message="Crop नहीं हुआ: ${e.localizedMessage ?: "त्रुटि"}"}
