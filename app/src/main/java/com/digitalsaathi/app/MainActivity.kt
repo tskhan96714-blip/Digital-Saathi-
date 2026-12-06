@@ -144,6 +144,7 @@ fun DigitalSaathiPublicApp() {
     var signatureText by remember { mutableStateOf("") }
     var signaturePoints by remember { mutableStateOf(listOf<Offset>()) }
     var signatureCanvasWidth by remember { mutableFloatStateOf(1f) }
+    var signatureCanvasHeight by remember { mutableFloatStateOf(1f) }
 
     fun keep(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -922,6 +923,7 @@ fun DigitalSaathiPublicApp() {
                             }
                     ) {
                         signatureCanvasWidth=size.width.coerceAtLeast(1f)
+                        signatureCanvasHeight=size.height.coerceAtLeast(1f)
                         var previous:Offset?=null
                         signaturePoints.forEach { point ->
                             if(point.x.isNaN() || point.y.isNaN()) previous=null
@@ -939,7 +941,7 @@ fun DigitalSaathiPublicApp() {
                             val path=android.graphics.Path();var started=false
                             signaturePoints.forEach { pt ->
                                 if(pt.x.isNaN()||pt.y.isNaN()) started=false
-                                else { val x=pt.x*1400f/signatureCanvasWidth; val y=pt.y*2f; if(!started){path.moveTo(x,y);started=true}else path.lineTo(x,y) }
+                                else { val x=pt.x*1400f/signatureCanvasWidth; val y=pt.y*460f/signatureCanvasHeight; if(!started){path.moveTo(x,y);started=true}else path.lineTo(x,y) }
                             }
                             c.drawPath(path,p)
                             val f=File(context.cacheDir,"DigitalSaathi_Signature_"+System.currentTimeMillis()+".png")
