@@ -885,18 +885,47 @@ fun DigitalSaathiPublicApp() {
                             Segmentation.getClient(options).process(InputImage.fromBitmap(inputBitmap,0))
                                 .addOnSuccessListener { result ->
                                     try {
-                                        val mask=result.buffer
-                                        mask.rewind()
-                                        val w=result.width;val h=result.height
-                                        val pixels=IntArray(w*h)
-                                        for(y in 0 until h) for(x in 0 until w) {
-                                            val probability=mask.getFloat().coerceIn(0f,1f)
-                                            val src=inputBitmap.getPixel(x,y)
-                                            val alpha=((probability-0.12f)/0.76f).coerceIn(0f,1f)
-                                            if(bgChoice=="Transparent") pixels[y*w+x]=(src and 0x00FFFFFF) or ((alpha*255f).toInt() shl 24) else { val bg=when(bgChoice){"White"->android.graphics.Color.WHITE;"Blue"->android.graphics.Color.rgb(35,100,210);"Red"->android.graphics.Color.RED;"Green"->android.graphics.Color.GREEN;"Yellow"->android.graphics.Color.YELLOW;"Pink"->android.graphics.Color.rgb(255,192,203);"Black"->android.graphics.Color.BLACK;else->try{android.graphics.Color.parseColor(bgCustomHex)}catch(_:Exception){android.graphics.Color.WHITE}}; val inv=1f-alpha; pixels[y*w+x]=android.graphics.Color.rgb((android.graphics.Color.red(src)*alpha+android.graphics.Color.red(bg)*inv).toInt(),(android.graphics.Color.green(src)*alpha+android.graphics.Color.green(bg)*inv).toInt(),(android.graphics.Color.blue(src)*alpha+android.graphics.Color.blue(bg)*inv).toInt()) }
+                                        // ML Kit mask can be lower-resolution than the source image.
+                                        // Map every output pixel to the matching mask coordinate; never
+                                        // read source pixels using mask coordinates (that crops the top-left).
+                                        val maskBuffer=result.buffer.asFloatBuffer()
+                                        maskBuffer.rewind()
+                                        val mw=result.width
+                                        val mh=result.height
+                                        val maskValues=FloatArray(mw*mh)
+                                        maskBuffer.get(maskValues)
+                                        val outW=original.width
+                                        val outH=original.height
+                                        val pixels=IntArray(outW*outH)
+                                        val bg=when(bgChoice){"White"->android.graphics.Color.WHITE;"Blue"->android.graphics.Color.rgb(35,100,210);"Red"->android.graphics.Color.RED;"Green"->android.graphics.Color.GREEN;"Yellow"->android.graphics.Color.YELLOW;"Pink"->android.graphics.Color.rgb(255,192,203);"Black"->android.graphics.Color.BLACK;else->try{android.graphics.Color.parseColor(bgCustomHex)}catch(_:Exception){android.graphics.Color.WHITE}}
+                                        fun maskAt(x:Int,y:Int):Float = maskValues[y.coerceIn(0,mh-1)*mw+x.coerceIn(0,mw-1)].coerceIn(0f,1f)
+                                        for(y in 0 until outH) {
+                                            val fy=((y+0.5f)*mh/outH-0.5f).coerceIn(0f,(mh-1).toFloat())
+                                            val y0=fy.toInt(); val y1=(y0+1).coerceAtMost(mh-1); val wy=fy-y0
+                                            for(x in 0 until outW) {
+                                                val fx=((x+0.5f)*mw/outW-0.5f).coerceIn(0f,(mw-1).toFloat())
+                                                val x0=fx.toInt(); val x1=(x0+1).coerceAtMost(mw-1); val wx=fx-x0
+                                                val top=maskAt(x0,y0)*(1f-wx)+maskAt(x1,y0)*wx
+                                                val bottom=maskAt(x0,y1)*(1f-wx)+maskAt(x1,y1)*wx
+                                                val p=(top*(1f-wy)+bottom*wy).coerceIn(0f,1f)
+                                                // Smooth transition reduces jagged edges while retaining subject detail.
+                                                val t=((p-0.18f)/(0.82f-0.18f)).coerceIn(0f,1f)
+                                                val alpha=t*t*(3f-2f*t)
+                                                val src=original.getPixel(x,y)
+                                                if(bgChoice=="Transparent") {
+                                                    pixels[y*outW+x]=(src and 0x00FFFFFF) or ((alpha*255f).toInt().shl(24))
+                                                } else {
+                                                    val inv=1f-alpha
+                                                    pixels[y*outW+x]=android.graphics.Color.rgb(
+                                                        (android.graphics.Color.red(src)*alpha+android.graphics.Color.red(bg)*inv).toInt(),
+                                                        (android.graphics.Color.green(src)*alpha+android.graphics.Color.green(bg)*inv).toInt(),
+                                                        (android.graphics.Color.blue(src)*alpha+android.graphics.Color.blue(bg)*inv).toInt()
+                                                    )
+                                                }
+                                            }
                                         }
-                                        val cutout=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
-                                        cutout.setPixels(pixels,0,w,0,0,w,h)
+                                        val cutout=Bitmap.createBitmap(outW,outH,Bitmap.Config.ARGB_8888)
+                                        cutout.setPixels(pixels,0,outW,0,0,outW,outH)
                                         val dest=File(context.cacheDir,"DigitalSaathi_BG_Removed_${System.currentTimeMillis()}.png")
                                         FileOutputStream(dest).use{cutout.compress(Bitmap.CompressFormat.PNG,100,it)}
                                         output=publishFile(dest,"image/png");outputName="Background "+bgChoice+" PNG";outputMime="image/png"
