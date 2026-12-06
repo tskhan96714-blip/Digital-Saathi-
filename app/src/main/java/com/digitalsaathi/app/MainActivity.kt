@@ -48,6 +48,11 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.MultiFormatWriter
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
@@ -96,6 +101,19 @@ fun DigitalSaathiPublicApp() {
     var pdfPassword by remember { mutableStateOf("") }
     var qrContent by remember { mutableStateOf("") }
     var utilityText by remember { mutableStateOf("") }
+    var barcodeContent by remember { mutableStateOf("") }
+    var barcodeFormat by remember { mutableStateOf("CODE_128") }
+    var scanResult by remember { mutableStateOf("") }
+    var resumeName by remember { mutableStateOf("") }
+    var resumePhone by remember { mutableStateOf("") }
+    var resumeEmail by remember { mutableStateOf("") }
+    var resumeSkills by remember { mutableStateOf("") }
+    var resumeEducation by remember { mutableStateOf("") }
+    var idName by remember { mutableStateOf("") }
+    var idRole by remember { mutableStateOf("") }
+    var idOrg by remember { mutableStateOf("") }
+    var idNumber by remember { mutableStateOf("") }
+    var scannerBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     fun keep(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -167,6 +185,24 @@ fun DigitalSaathiPublicApp() {
         return result
     }
 
+    val barcodeImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            try {
+                val bmp = context.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) } ?: error("फोटो नहीं खुली")
+                val pixels = IntArray(bmp.width * bmp.height)
+                bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                val source = RGBLuminanceSource(bmp.width, bmp.height, pixels)
+                val result = MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(source)))
+                scanResult = result.text
+                message = "कोड सफलतापूर्वक पढ़ लिया गया।"
+                bmp.recycle()
+            } catch (e: Exception) { scanResult = ""; message = "इस फोटो में QR/Barcode नहीं पढ़ पाया: ${e.localizedMessage ?: "त्रुटि"}" }
+        }
+    }
+    val cameraPreviewLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
+        scannerBitmap = bmp
+        if (bmp != null) message = "कैमरा फोटो मिल गई। अब PDF में सेव कर सकते हैं।"
+    }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
         uris.forEach(::keep)
         photos = uris
@@ -240,6 +276,11 @@ fun DigitalSaathiPublicApp() {
                     HomeAction("Passport Photo Maker", "पासपोर्ट साइज फोटो और 4×6 प्रिंट शीट", Icons.Default.Badge) { screen = "passport" }
                     HomeAction("QR Code Generator", "Text, URL या Wi-Fi के लिए QR बनाएं", Icons.Default.QrCode) { screen = "qr" }
                     HomeAction("Text to PDF", "लिखे हुए टेक्स्ट की PDF बनाएं", Icons.Default.Description) { screen = "text_pdf" }
+                    HomeAction("Camera Document Scanner", "कैमरे से पेज की फोटो लेकर PDF बनाएं", Icons.Default.DocumentScanner) { screen = "camera_scan" }
+                    HomeAction("QR / Barcode Scanner", "फोटो से QR या Barcode पढ़ें", Icons.Default.QrCodeScanner) { screen = "code_scan" }
+                    HomeAction("Barcode Generator", "CODE 128 Barcode PNG बनाएं", Icons.Default.ViewWeek) { screen = "barcode" }
+                    HomeAction("Resume Maker", "अपना बेसिक Resume PDF बनाएं", Icons.Default.Description) { screen = "resume" }
+                    HomeAction("ID Card Maker", "नाम और विवरण से ID Card PDF बनाएं", Icons.Default.CreditCard) { screen = "id_card" }
                     Spacer(Modifier.height(12.dp))
                     Text("Digital Saathi Public Edition • 2.0", color = Color.Gray, fontSize = 11.sp)
                 } else if (screen == "photos") {
@@ -618,6 +659,82 @@ fun DigitalSaathiPublicApp() {
                         } catch (e: Exception) { message = "PDF नहीं बनी: ${e.localizedMessage ?: "त्रुटि"}" }
                         finally { busy = false }
                     }, modifier = Modifier.fillMaxWidth(), enabled = utilityText.isNotBlank() && !busy) { Text("PDF बनाएं") }
+                } else if (screen == "camera_scan") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Camera Document Scanner", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
+                    Text("कैमरे से दस्तावेज़ की फोटो लें। यह संस्करण कैमरा ऐप का preview उपयोग करता है; automatic edge detection अभी शामिल नहीं है।", color=Color.Gray, fontSize=13.sp)
+                    Button(onClick={ cameraPreviewLauncher.launch(null) }, modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.CameraAlt,null); Spacer(Modifier.width(8.dp)); Text("कैमरा खोलें") }
+                    scannerBitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().weight(1f), contentScale=ContentScale.Fit) } ?: Spacer(Modifier.weight(1f))
+                    Button(onClick={
+                        val bmp=scannerBitmap ?: return@Button
+                        try { val doc=PdfDocument(); addBitmapPage(doc,bmp,1); output=savePdf(doc,"DigitalSaathi_Scan_${System.currentTimeMillis()}.pdf"); outputName="Scanned Document"; message="स्कैन PDF सेव हो गई।" }
+                        catch(e:Exception){ message="PDF नहीं बनी: ${e.localizedMessage ?: "त्रुटि"}" }
+                    }, modifier=Modifier.fillMaxWidth(), enabled=scannerBitmap!=null) { Text("स्कैन को PDF में सेव करें") }
+                } else if (screen == "code_scan") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("QR / Barcode Scanner", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
+                    Text("गैलरी की फोटो से QR या Barcode पढ़ें।", color=Color.Gray, fontSize=13.sp)
+                    Button(onClick={ barcodeImagePicker.launch("image/*") }, modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Image,null); Spacer(Modifier.width(8.dp)); Text("कोड वाली फोटो चुनें") }
+                    if(scanResult.isNotBlank()) OutlinedTextField(value=scanResult,onValueChange={scanResult=it},label={Text("पढ़ा गया परिणाम")},modifier=Modifier.fillMaxWidth().weight(1f))
+                    else Spacer(Modifier.weight(1f))
+                    if(scanResult.isNotBlank()) Button(onClick={ val i=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,scanResult)};context.startActivity(Intent.createChooser(i,"परिणाम शेयर करें"))},modifier=Modifier.fillMaxWidth()){Text("परिणाम शेयर करें")}
+                } else if (screen == "barcode") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Barcode Generator", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
+                    OutlinedTextField(value=barcodeContent,onValueChange={barcodeContent=it},label={Text("Barcode में डालने वाला नंबर/टेक्स्ट")},modifier=Modifier.fillMaxWidth())
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick={
+                        if(barcodeContent.isBlank() || busy){message="पहले टेक्स्ट लिखें";return@Button}
+                        busy=true
+                        try {
+                            val matrix=MultiFormatWriter().encode(barcodeContent,BarcodeFormat.CODE_128,1200,360)
+                            val bmp=Bitmap.createBitmap(1200,360,Bitmap.Config.ARGB_8888)
+                            for(y in 0 until 360) for(x in 0 until 1200) bmp.setPixel(x,y,if(matrix[x,y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                            val f=File(context.cacheDir,"DigitalSaathi_Barcode_${System.currentTimeMillis()}.png")
+                            FileOutputStream(f).use{bmp.compress(Bitmap.CompressFormat.PNG,100,it)}
+                            bmp.recycle(); output=publishFile(f,"image/png");outputName="Barcode PNG";outputMime="image/png";message="CODE 128 Barcode तैयार है।"
+                        }catch(e:Exception){message="Barcode नहीं बना: ${e.localizedMessage ?: "त्रुटि"}"}finally{busy=false}
+                    },modifier=Modifier.fillMaxWidth(),enabled=barcodeContent.isNotBlank()&&!busy){Text("Barcode PNG बनाएं")}
+                } else if (screen == "resume") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Resume Maker",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
+                    OutlinedTextField(value=resumeName,onValueChange={resumeName=it},label={Text("पूरा नाम")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    OutlinedTextField(value=resumePhone,onValueChange={resumePhone=it},label={Text("मोबाइल नंबर")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    OutlinedTextField(value=resumeEmail,onValueChange={resumeEmail=it},label={Text("ईमेल")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    OutlinedTextField(value=resumeEducation,onValueChange={resumeEducation=it},label={Text("शिक्षा")},modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(value=resumeSkills,onValueChange={resumeSkills=it},label={Text("कौशल / अनुभव")},modifier=Modifier.fillMaxWidth().weight(1f))
+                    Button(onClick={
+                        if(resumeName.isBlank()||busy){message="नाम भरना जरूरी है";return@Button}
+                        busy=true
+                        try {
+                            val doc=PdfDocument();val p=doc.startPage(PdfDocument.PageInfo.Builder(595,842,1).create());val c=p.canvas
+                            val head=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.rgb(25,65,120);textSize=25f;typeface=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD)}
+                            val body=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.DKGRAY;textSize=14f}
+                            c.drawText(resumeName,40f,65f,head);var y=100f
+                            listOf("मोबाइल: $resumePhone","ईमेल: $resumeEmail","शिक्षा: $resumeEducation","कौशल / अनुभव: $resumeSkills").forEach{line->c.drawText(line,40f,y,body);y+=30f}
+                            doc.finishPage(p);output=savePdf(doc,"DigitalSaathi_Resume_${System.currentTimeMillis()}.pdf");outputName="Resume PDF";message="Resume PDF तैयार है।"
+                        }catch(e:Exception){message="Resume नहीं बना: ${e.localizedMessage ?: "त्रुटि"}"}finally{busy=false}
+                    },modifier=Modifier.fillMaxWidth(),enabled=resumeName.isNotBlank()&&!busy){Text("Resume PDF बनाएं")}
+                } else if (screen == "id_card") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("ID Card Maker",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
+                    OutlinedTextField(value=idName,onValueChange={idName=it},label={Text("नाम")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    OutlinedTextField(value=idRole,onValueChange={idRole=it},label={Text("पद / कक्षा")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    OutlinedTextField(value=idOrg,onValueChange={idOrg=it},label={Text("संस्था / कंपनी")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    OutlinedTextField(value=idNumber,onValueChange={idNumber=it},label={Text("ID नंबर")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick={
+                        if(idName.isBlank()||busy){message="नाम भरना जरूरी है";return@Button}
+                        busy=true
+                        try {
+                            val doc=PdfDocument();val p=doc.startPage(PdfDocument.PageInfo.Builder(340,215,1).create());val c=p.canvas
+                            val bg=Paint().apply{color=android.graphics.Color.rgb(232,241,255)};c.drawRoundRect(8f,8f,332f,207f,18f,18f,bg)
+                            val title=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.rgb(25,65,120);textSize=18f;typeface=android.graphics.Typeface.DEFAULT_BOLD}
+                            val body=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.DKGRAY;textSize=13f}
+                            c.drawText(idOrg.ifBlank{"IDENTITY CARD"},22f,38f,title);c.drawText(idName,22f,85f,title);c.drawText(idRole,22f,118f,body);c.drawText("ID: $idNumber",22f,150f,body)
+                            doc.finishPage(p);output=savePdf(doc,"DigitalSaathi_ID_Card_${System.currentTimeMillis()}.pdf");outputName="ID Card PDF";message="ID Card PDF तैयार है। प्रिंट से पहले जानकारी जांचें।"
+                        }catch(e:Exception){message="ID Card नहीं बना: ${e.localizedMessage ?: "त्रुटि"}"}finally{busy=false}
+                    },modifier=Modifier.fillMaxWidth(),enabled=idName.isNotBlank()&&!busy){Text("ID Card PDF बनाएं")}
                 } else if (screen == "passport") {
                     Spacer(Modifier.height(12.dp))
                     Text("Passport Photo Maker", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
