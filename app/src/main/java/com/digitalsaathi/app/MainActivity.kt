@@ -462,7 +462,7 @@ fun DigitalSaathiPublicApp() {
                         Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text(if (toolPdf == null) "PDF फाइल चुनें" else "दूसरी PDF चुनें")
                     }
                     if (toolPdf != null) {
-                        Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Text(toolPdf!!.lastPathSegment?.substringAfterLast("/") ?: "PDF चुनी गई", Modifier.padding(14.dp), maxLines = 2)
                         }
                     }
@@ -1438,7 +1438,7 @@ private fun HomeToolGrid(items: List<HomeToolItem>, onOpen: (String) -> Unit) {
 private fun HomeToolTile(item: HomeToolItem, modifier: Modifier = Modifier, onOpen: (String) -> Unit) {
     Card(
         modifier=modifier.heightIn(min=94.dp).clickable { onOpen(item.screen) },
-        colors=CardDefaults.cardColors(containerColor=Color.White),
+        colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),
         shape=RoundedCornerShape(14.dp),
         elevation=CardDefaults.cardElevation(defaultElevation=1.dp)
     ) {
