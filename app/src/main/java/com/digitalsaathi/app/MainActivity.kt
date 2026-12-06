@@ -80,9 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Ink = Color(0xFF172B4D)
 private val Blue = Color(0xFF2367D1)
-private val CanvasBg = Color(0xFFF4F7FB)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,6 +95,7 @@ fun DigitalSaathiPublicApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf("home") }
+    var darkMode by remember { mutableStateOf(false) }
     var photos by remember { mutableStateOf(listOf<Uri>()) }
     var pdfs by remember { mutableStateOf(listOf<Uri>()) }
     var toolPdf by remember { mutableStateOf<Uri?>(null) }
@@ -277,27 +276,32 @@ fun DigitalSaathiPublicApp() {
         message = if (uri != null) "ID Photo का Back चुना गया।" else message
     }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = CanvasBg)) {
+    MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Blue, background = Color(0xFF111827), surface = Color(0xFF1F2937), onBackground = Color(0xFFF9FAFB), onSurface = Color(0xFFF9FAFB)) else lightColorScheme(primary = Blue, background = Color(0xFFF4F7FB), surface = Color.White, onBackground = Color(0xFF172B4D), onSurface = Color(0xFF172B4D))) {
         Scaffold(
-            containerColor = CanvasBg,
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("Digital Saathi", color = Ink, fontWeight = FontWeight.Bold)
+                            Text("Digital Saathi", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                             Text("Scanner • PDF • Photo", fontSize = 11.sp, color = Color.Gray)
                         }
                     },
                     navigationIcon = {
                         if (screen != "home") IconButton(onClick = { screen = "home"; output = null }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "वापस", tint = Ink)
+                            Icon(Icons.Default.ArrowBack, contentDescription = "वापस", tint = MaterialTheme.colorScheme.onSurface)
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                    actions = {
+                        IconButton(onClick = { darkMode = !darkMode }) {
+                            Icon(if (darkMode) Icons.Default.LightMode else Icons.Default.DarkMode, contentDescription = "Theme", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
                 )
             }
         ) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp).then(if (screen == "home") Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
+            Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp).then(if (screen == "photos") Modifier else Modifier.verticalScroll(rememberScrollState()))) {
                 if (screen == "home") {
                     Spacer(Modifier.height(18.dp))
                     Row(verticalAlignment=Alignment.CenterVertically) {
@@ -306,7 +310,7 @@ fun DigitalSaathiPublicApp() {
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text("Hello! 👋",fontSize=24.sp,fontWeight=FontWeight.Bold,color=Ink)
+                            Text("Hello! 👋",fontSize=24.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
                             Text("Your documents, photos and tools in one place.",fontSize=12.sp,color=Color.Gray)
                         }
                     }
@@ -359,7 +363,7 @@ fun DigitalSaathiPublicApp() {
                     Spacer(Modifier.height(16.dp))
                 } else if (screen == "photos") {
                     Spacer(Modifier.height(12.dp))
-                    Text("फोटो से PDF", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("फोटो से PDF", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text("WhatsApp/Downloads से एक साथ कई फोटो चुनें।", color = Color.Gray, fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) {
@@ -368,17 +372,17 @@ fun DigitalSaathiPublicApp() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(checked = enhance, onCheckedChange = { enhance = it })
                         Spacer(Modifier.width(8.dp))
-                        Text("दस्तावेज़ की स्पष्टता बढ़ाएं", color = Ink, fontSize = 13.sp)
+                        Text("दस्तावेज़ की स्पष्टता बढ़ाएं", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
                     }
                     if (photos.isNotEmpty()) {
                         Text("${photos.size} पेज • ऊपर/नीचे से क्रम बदलें", color = Blue, fontWeight = FontWeight.SemiBold)
                         LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             itemsIndexed(photos) { index, uri ->
-                                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                                     Column(Modifier.padding(8.dp)) {
                                         val bmp = remember(uri) { try { readBitmap(uri) } catch (_: Exception) { null } }
                                         if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.fillMaxWidth().height(112.dp), contentScale = ContentScale.Crop)
-                                        Text("पेज ${index+1}", color = Ink, fontWeight = FontWeight.Bold)
+                                        Text("पेज ${index+1}", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                             IconButton(onClick = { if (index > 0) photos = photos.toMutableList().also { val a=it[index-1]; it[index-1]=it[index]; it[index]=a } }, enabled = index > 0) { Icon(Icons.Default.ArrowUpward, "ऊपर") }
                                             IconButton(onClick = { if (index < photos.lastIndex) photos = photos.toMutableList().also { val a=it[index+1]; it[index+1]=it[index]; it[index]=a } }, enabled = index < photos.lastIndex) { Icon(Icons.Default.ArrowDownward, "नीचे") }
@@ -412,12 +416,12 @@ fun DigitalSaathiPublicApp() {
                     } else Spacer(Modifier.weight(1f))
                 } else if (screen == "merge") {
                     Spacer(Modifier.height(12.dp))
-                    Text("PDF मर्ज", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("PDF मर्ज", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text("एक या कई PDF चुनें। चुने हुए क्रम में एक PDF बनेगी।", color = Color.Gray, fontSize = 13.sp)
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = { pdfPicker.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("PDF फाइलें चुनें") }
                     pdfs.forEachIndexed { i, uri ->
-                        Card(Modifier.fillMaxWidth().padding(vertical=4.dp), colors=CardDefaults.cardColors(containerColor=Color.White)) {
+                        Card(Modifier.fillMaxWidth().padding(vertical=4.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
                             Row(Modifier.padding(12.dp), verticalAlignment=Alignment.CenterVertically) {
                                 Icon(Icons.Default.PictureAsPdf, null, tint=Blue)
                                 Text(" PDF ${i+1}: ${uri.lastPathSegment?.substringAfterLast('/') ?: "चुनी गई फाइल"}", Modifier.weight(1f), maxLines=1)
@@ -451,7 +455,7 @@ fun DigitalSaathiPublicApp() {
                     }
                 } else if (screen == "pdf_tools") {
                     Spacer(Modifier.height(12.dp))
-                    Text("PDF Tools", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("PDF Tools", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text("PDF को 90° घुमाएं या कम आकार वाली PDF बनाएं।", color = Color.Gray, fontSize = 13.sp)
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = { singlePdfPicker.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
@@ -690,7 +694,7 @@ fun DigitalSaathiPublicApp() {
 
                 } else if (screen == "ocr") {
                     Spacer(Modifier.height(12.dp))
-                    Text("OCR Text Scanner", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("OCR Text Scanner", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text("फोटो से टेक्स्ट फोन पर ही पहचानें। चुनी गई भाषा का bundled model offline काम करता है।", color = Color.Gray, fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -771,7 +775,7 @@ fun DigitalSaathiPublicApp() {
                     } else Spacer(Modifier.weight(1f))
                 } else if (screen == "qr") {
                     Spacer(Modifier.height(12.dp))
-                    Text("QR Code Generator", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("QR Code Generator", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text("कोई URL, टेक्स्ट या संपर्क जानकारी डालकर QR इमेज बनाएं।", color = Color.Gray, fontSize = 13.sp)
                     OutlinedTextField(value = qrContent, onValueChange = { qrContent = it }, label = { Text("Text या URL") }, modifier = Modifier.fillMaxWidth().weight(1f))
                     Button(onClick = {
@@ -793,7 +797,7 @@ fun DigitalSaathiPublicApp() {
                     }, modifier = Modifier.fillMaxWidth(), enabled = qrContent.isNotBlank() && !busy) { Text("QR Code बनाएं") }
                 } else if (screen == "text_pdf") {
                     Spacer(Modifier.height(12.dp))
-                    Text("Text to PDF", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("Text to PDF", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     OutlinedTextField(value = utilityText, onValueChange = { utilityText = it }, label = { Text("अपना टेक्स्ट लिखें") }, modifier = Modifier.fillMaxWidth().weight(1f))
                     Button(onClick = {
                         if (utilityText.isBlank() || busy) { message = "पहले टेक्स्ट लिखें"; return@Button }
@@ -826,7 +830,7 @@ fun DigitalSaathiPublicApp() {
                     }, modifier = Modifier.fillMaxWidth(), enabled = utilityText.isNotBlank() && !busy) { Text("PDF बनाएं") }
                 } else if (screen == "camera_scan") {
                     Spacer(Modifier.height(12.dp))
-                    Text("Smart Document Scanner", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
+                    Text("Smart Document Scanner", fontSize=22.sp, fontWeight=FontWeight.Bold, color=MaterialTheme.colorScheme.onSurface)
                     Text("Google ML Kit scanner से अपने आप किनारे पहचानें, crop/straighten करें और कई पेज एक PDF में जोड़ें।", color=Color.Gray, fontSize=13.sp)
                     Spacer(Modifier.height(12.dp))
                     Button(onClick={
@@ -840,12 +844,12 @@ fun DigitalSaathiPublicApp() {
                             .addOnSuccessListener { sender -> documentScannerLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
                             .addOnFailureListener { e -> message="Scanner शुरू नहीं हुआ: ${e.localizedMessage ?: "त्रुटि"}" }
                     }, modifier=Modifier.fillMaxWidth(), enabled=!busy) { Icon(Icons.Default.DocumentScanner,null); Spacer(Modifier.width(8.dp)); Text("Auto Scan शुरू करें") }
-                    Text("फीचर: Auto edge detection • Perspective correction • Multi-page • PDF/JPG", color=Ink, fontSize=13.sp)
+                    Text("फीचर: Auto edge detection • Perspective correction • Multi-page • PDF/JPG", color=MaterialTheme.colorScheme.onSurface, fontSize=13.sp)
                     Spacer(Modifier.weight(1f))
                     Text("स्कैन पूरा होने पर PDF अपने आप Downloads/DigitalSaathi में सेव होगी।", color=Color.Gray, fontSize=12.sp)
                 } else if (screen == "code_scan") {
                     Spacer(Modifier.height(12.dp))
-                    Text("Live QR / Barcode Scanner", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
+                    Text("Live QR / Barcode Scanner", fontSize=22.sp, fontWeight=FontWeight.Bold, color=MaterialTheme.colorScheme.onSurface)
                     Text("कैमरे से सीधे QR Code और Barcode स्कैन करें। कैमरा permission की जरूरत Google scanner UI संभालता है।", color=Color.Gray, fontSize=13.sp)
                     Spacer(Modifier.height(12.dp))
                     Button(onClick={
@@ -859,7 +863,7 @@ fun DigitalSaathiPublicApp() {
                     if(scanResult.isNotBlank()) Button(onClick={val i=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,scanResult)};context.startActivity(Intent.createChooser(i,"परिणाम शेयर करें"))},modifier=Modifier.fillMaxWidth()){Text("परिणाम शेयर करें")}
                 } else if (screen == "background_studio") {
                     Spacer(Modifier.height(12.dp))
-                    Text("AI Background Studio",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
+                    Text("AI Background Studio",fontSize=22.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
                     Text("Selfie/person फोटो से background हटाएं या रंग बदलें। AI segmentation फोन पर चलता है; पहली बार मॉडल डाउनलोड होने के लिए internet लग सकता है।",color=Color.Gray,fontSize=13.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){ listOf("Transparent","White","Blue","Red","Green","Yellow","Pink","Black","Custom").forEach{v->FilterChip(selected=bgChoice==v,onClick={bgChoice=v},label={Text(v)})} }
                     OutlinedTextField(value=bgCustomHex,onValueChange={bgCustomHex=it.take(7)},label={Text("Custom HEX रंग (#RRGGBB)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
@@ -907,7 +911,7 @@ fun DigitalSaathiPublicApp() {
                     },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!bgBusy){if(bgBusy) CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp) else Text("AI से Background हटाएं")}
                 } else if (screen == "signature") {
                     Spacer(Modifier.height(12.dp))
-                    Text("Signature Maker",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
+                    Text("Signature Maker",fontSize=22.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
                     Text("नीचे उंगली से अपना हस्ताक्षर बनाएं।",color=Color.Gray,fontSize=13.sp)
                     androidx.compose.foundation.Canvas(
                         modifier=Modifier.fillMaxWidth().height(230.dp).background(Color.White,RoundedCornerShape(12.dp))
@@ -947,7 +951,7 @@ fun DigitalSaathiPublicApp() {
                     },modifier=Modifier.fillMaxWidth(),enabled=signaturePoints.size>1){Text("Signature PNG बनाएं")}
                 } else if (screen == "barcode") {
                     Spacer(Modifier.height(12.dp))
-                    Text("Barcode Generator", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
+                    Text("Barcode Generator", fontSize=22.sp, fontWeight=FontWeight.Bold, color=MaterialTheme.colorScheme.onSurface)
                     OutlinedTextField(value=barcodeContent,onValueChange={barcodeContent=it},label={Text("Barcode में डालने वाला नंबर/टेक्स्ट")},modifier=Modifier.fillMaxWidth())
                     Spacer(Modifier.weight(1f))
                     Button(onClick={
@@ -964,7 +968,7 @@ fun DigitalSaathiPublicApp() {
                     },modifier=Modifier.fillMaxWidth(),enabled=barcodeContent.isNotBlank()&&!busy){Text("Barcode PNG बनाएं")}
                 } else if (screen == "resume") {
                     Spacer(Modifier.height(12.dp))
-                    Text("Resume Maker",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
+                    Text("Resume Maker",fontSize=22.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
                     OutlinedTextField(value=resumeName,onValueChange={resumeName=it},label={Text("पूरा नाम")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                     OutlinedTextField(value=resumePhone,onValueChange={resumePhone=it},label={Text("मोबाइल नंबर")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                     OutlinedTextField(value=resumeEmail,onValueChange={resumeEmail=it},label={Text("ईमेल")},modifier=Modifier.fillMaxWidth(),singleLine=true)
@@ -984,7 +988,7 @@ fun DigitalSaathiPublicApp() {
                     },modifier=Modifier.fillMaxWidth(),enabled=resumeName.isNotBlank()&&!busy){Text("Resume PDF बनाएं")}
                 } else if (screen == "id_card") {
                     Spacer(Modifier.height(12.dp))
-                    Text("ID Card Maker",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
+                    Text("ID Card Maker",fontSize=22.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
                     OutlinedTextField(value=idName,onValueChange={idName=it},label={Text("नाम")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                     OutlinedTextField(value=idRole,onValueChange={idRole=it},label={Text("पद / कक्षा")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                     OutlinedTextField(value=idOrg,onValueChange={idOrg=it},label={Text("संस्था / कंपनी")},modifier=Modifier.fillMaxWidth(),singleLine=true)
@@ -1004,7 +1008,7 @@ fun DigitalSaathiPublicApp() {
                     },modifier=Modifier.fillMaxWidth(),enabled=idName.isNotBlank()&&!busy){Text("ID Card PDF बनाएं")}
                 } else if (screen == "passport") {
                     Spacer(Modifier.height(12.dp))
-                    Text("Passport Photo Maker", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("Passport Photo Maker", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text("फोटो चुनें और आकार/कॉपी सेट करें। यह फोटो को अनुपात के अनुसार crop करता है; AI background removal नहीं करता।", color = Color.Gray, fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("फोटो चुनें") }
@@ -1143,7 +1147,7 @@ fun DigitalSaathiPublicApp() {
                     }, modifier=Modifier.fillMaxWidth(), enabled=photos.isNotEmpty() && !busy) { Text("4×6 प्रिंट शीट PDF बनाएं") }
                 } else if (screen == "photo_tools") {
                     Spacer(Modifier.height(12.dp))
-                    Text("Photo Studio", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("Photo Studio", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text("फोटो फोन पर ही edit और compress करें।", color = Color.Gray, fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) {
@@ -1158,7 +1162,7 @@ fun DigitalSaathiPublicApp() {
                         Text("Contrast: ${"%.1f".format(photoContrast)}")
                         Slider(value = photoContrast, onValueChange = { photoContrast = it }, valueRange = 0.5f..2f)
                         OutlinedTextField(value = photoTargetKb, onValueChange = { photoTargetKb = it.filter(Char::isDigit).take(5) }, label = { Text("Target KB (उदाहरण: 200)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        Text("Crop Ratio",color=Ink,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                        Text("Crop Ratio",color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                         Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                             listOf("1:1","4:3","16:9","3:4","Original").forEach { ratio ->
                                 FilterChip(selected=photoCropRatio==ratio,onClick={photoCropRatio=ratio},label={Text(ratio)})
@@ -1171,7 +1175,7 @@ fun DigitalSaathiPublicApp() {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Switch(checked=photoKeepRatio,onCheckedChange={photoKeepRatio=it})
                             Spacer(Modifier.width(6.dp))
-                            Text("Maintain aspect ratio",color=Ink,fontSize=12.sp)
+                            Text("Maintain aspect ratio",color=MaterialTheme.colorScheme.onSurface,fontSize=12.sp)
                         }
                     }
                     Spacer(Modifier.weight(1f))
@@ -1353,7 +1357,7 @@ fun DigitalSaathiPublicApp() {
                     },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("HEIC/HEIF को JPG में बदलें")}
                 } else if (screen == "aadhaar") {
                     Spacer(Modifier.height(12.dp))
-                    Text("ID Photo – Front & Back", fontSize=21.sp, fontWeight=FontWeight.Bold, color=Ink)
+                    Text("ID Photo – Front & Back", fontSize=21.sp, fontWeight=FontWeight.Bold, color=MaterialTheme.colorScheme.onSurface)
                     Text("ID की Front और Back फोटो चुनें। दोनों एक A4 पेज पर साथ रखी जाएंगी।", color=Color.Gray, fontSize=13.sp)
                     Spacer(Modifier.height(14.dp))
                     OutlinedButton(onClick={frontPicker.launch(arrayOf("image/*"))}, modifier=Modifier.fillMaxWidth()) { Text(if(aadhaarFront==null) "Front Photo चुनें" else "✓ Front Photo चुनी गई") }
@@ -1390,7 +1394,7 @@ fun DigitalSaathiPublicApp() {
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFFE5F2E8))) {
                         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment=Alignment.CenterVertically) {
                             Icon(Icons.Default.CheckCircle, null, tint=Color(0xFF237A43))
-                            Text(" ${outputName} तैयार है", Modifier.weight(1f), color=Ink, fontWeight=FontWeight.SemiBold)
+                            Text(" ${outputName} तैयार है", Modifier.weight(1f), color=MaterialTheme.colorScheme.onSurface, fontWeight=FontWeight.SemiBold)
                             TextButton(onClick={share(output!!,outputMime)}) { Text("शेयर") }
                         }
                     }
@@ -1410,8 +1414,8 @@ private data class HomeToolItem(
 )
 
 @Composable
-private fun HomeSectionTitle(title: String, tint: Color = Ink) {
-    Text(title, color=tint, fontSize=17.sp, fontWeight=FontWeight.Bold)
+private fun HomeSectionTitle(title: String, tint: Color? = null) {
+    Text(title, color=tint ?: MaterialTheme.colorScheme.onSurface, fontSize=17.sp, fontWeight=FontWeight.Bold)
     Spacer(Modifier.height(8.dp))
 }
 
@@ -1445,7 +1449,7 @@ private fun HomeToolTile(item: HomeToolItem, modifier: Modifier = Modifier, onOp
         ) {
             Icon(item.icon,contentDescription=item.title,tint=item.tint,modifier=Modifier.size(23.dp))
             Spacer(Modifier.height(7.dp))
-            Text(item.title,color=Ink,fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            Text(item.title,color=MaterialTheme.colorScheme.onSurface,fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             Text(item.subtitle,color=Color.Gray,fontSize=9.sp,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
