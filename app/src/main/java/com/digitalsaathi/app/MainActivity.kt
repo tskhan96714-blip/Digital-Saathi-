@@ -687,6 +687,30 @@ fun DigitalSaathiPublicApp() {
                             val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, ocrText) }
                             context.startActivity(Intent.createChooser(send, "टेक्स्ट शेयर करें"))
                         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("टेक्स्ट शेयर करें") }
+                        OutlinedButton(onClick={
+                            try {
+                                val doc=PdfDocument()
+                                val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.BLACK;textSize=14f}
+                                var pageNo=1
+                                var page=doc.startPage(PdfDocument.PageInfo.Builder(595,842,pageNo).create())
+                                var y=48f
+                                ocrText.lines().forEach { line ->
+                                    if(line.isBlank()){y+=12f} else {
+                                        var rest=line
+                                        while(rest.isNotEmpty()) {
+                                            var cut=rest.length
+                                            while(cut>1 && paint.measureText(rest.substring(0,cut))>520f) cut--
+                                            if(y>790f){doc.finishPage(page);pageNo++;page=doc.startPage(PdfDocument.PageInfo.Builder(595,842,pageNo).create());y=48f}
+                                            page.canvas.drawText(rest.substring(0,cut),38f,y,paint)
+                                            rest=rest.substring(cut);y+=19f
+                                        }
+                                    }
+                                }
+                                doc.finishPage(page)
+                                output=savePdf(doc,"DigitalSaathi_OCR_Text_"+System.currentTimeMillis()+".pdf")
+                                outputName="OCR Text PDF";outputMime="application/pdf";message="पहचाने गए टेक्स्ट की searchable PDF तैयार है।"
+                            } catch(e:Exception){message="OCR PDF नहीं बनी: "+(e.localizedMessage ?: "त्रुटि")}
+                        },modifier=Modifier.fillMaxWidth(),enabled=ocrText.isNotBlank()){Text("OCR टेक्स्ट की PDF बनाएं")}
                     } else Spacer(Modifier.weight(1f))
                 } else if (screen == "qr") {
                     Spacer(Modifier.height(12.dp))
