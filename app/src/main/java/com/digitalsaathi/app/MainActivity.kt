@@ -51,7 +51,7 @@ import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanningOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.zxing.BarcodeFormat
@@ -689,11 +689,11 @@ fun DigitalSaathiPublicApp() {
                     Text("Google ML Kit scanner से अपने आप किनारे पहचानें, crop/straighten करें और कई पेज एक PDF में जोड़ें।", color=Color.Gray, fontSize=13.sp)
                     Spacer(Modifier.height(12.dp))
                     Button(onClick={
-                        val options=GmsDocumentScanningOptions.Builder()
+                        val options=GmsDocumentScannerOptions.Builder()
                             .setGalleryImportAllowed(true)
                             .setPageLimit(30)
-                            .setResultFormats(GmsDocumentScanningOptions.RESULT_FORMAT_PDF, GmsDocumentScanningOptions.RESULT_FORMAT_JPEG)
-                            .setScannerMode(GmsDocumentScanningOptions.SCANNER_MODE_FULL)
+                            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF, GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
                             .build()
                         GmsDocumentScanning.getClient(options).getStartScanIntent(context as Activity)
                             .addOnSuccessListener { sender -> documentScannerLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
