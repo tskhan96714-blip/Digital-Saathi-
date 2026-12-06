@@ -979,7 +979,7 @@ fun DigitalSaathiPublicApp() {
                         val uri=photos.firstOrNull() ?: return@OutlinedButton
                         try{
                             val bmp=readBitmap(uri);val dest=File(context.cacheDir,"DigitalSaathi_WebP_${System.currentTimeMillis()}.webp")
-                            FileOutputStream(dest).use{if(android.os.Build.VERSION.SDK_INT>=30)bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY,85,it) else @Suppress("DEPRECATION") bmp.compress(Bitmap.CompressFormat.WEBP,85,it)}
+                            FileOutputStream(dest).use{if(android.os.Build.VERSION.SDK_INT>=30) bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY,85,it) else bmp.compress(Bitmap.CompressFormat.WEBP,85,it)}
                             bmp.recycle();output=publishFile(dest,"image/webp");outputName="WebP Image";outputMime="image/webp";message="WebP image सेव हो गई।"
                         }catch(e:Exception){message="WebP conversion नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}"}
                     },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("WebP में Convert करें")}
