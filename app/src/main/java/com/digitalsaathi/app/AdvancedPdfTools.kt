@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.Rect
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
@@ -12,6 +14,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import java.io.File
@@ -60,14 +63,31 @@ object AdvancedPdfTools {
 
     fun addWatermark(source: PDDocument, text: String, output: File) {
         require(text.isNotBlank()) { "Watermark text is required" }
-        for (page in source.pages) {
+        source.pages.forEachIndexed { index, page ->
+            val box = page.mediaBox
+            val width = box.width.coerceAtLeast(1f)
+            val height = box.height.coerceAtLeast(1f)
+            val scale = min(2f, 2200f / maxOf(width, height)).coerceAtLeast(1f)
+            val bitmap = Bitmap.createBitmap((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(82, 110, 110, 110)
+                textSize = min(bitmap.width, bitmap.height) * 0.075f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.save()
+            canvas.rotate(-25f, bitmap.width / 2f, bitmap.height / 2f)
+            canvas.drawText(text.take(80), bitmap.width / 2f, bitmap.height / 2f, paint)
+            canvas.restore()
+            val bytes = java.io.ByteArrayOutputStream().use { stream ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                stream.toByteArray()
+            }
+            bitmap.recycle()
+            val image = PDImageXObject.createFromByteArray(source, bytes, "watermark_$index")
             PDPageContentStream(source, page, PDPageContentStream.AppendMode.APPEND, true, true).use { stream ->
-                stream.setNonStrokingColor(170, 170, 170)
-                stream.setFont(PDType1Font.HELVETICA_BOLD, 34f)
-                stream.beginText()
-                stream.newLineAtOffset(72f, page.mediaBox.height / 2)
-                stream.showText(text.take(80))
-                stream.endText()
+                stream.drawImage(image, 0f, 0f, width, height)
             }
         }
         source.save(output)
@@ -151,12 +171,13 @@ object AdvancedPdfTools {
         try { var quality=92; repeat(18) { FileOutputStream(output).use { working.compress(Bitmap.CompressFormat.JPEG,quality,it) }; if(output.length()<=targetBytes) return output.length(); if(quality>38) quality-=8 else { val smaller=Bitmap.createScaledBitmap(working,(working.width*.88f).toInt().coerceAtLeast(1),(working.height*.88f).toInt().coerceAtLeast(1),true); if(owned) working.recycle(); working=smaller; owned=true; quality=78 } }; return output.length() } finally { if(owned) working.recycle() }
     }
 
-    fun transformPhoto(source: Bitmap, rotation: Float, brightness: Float, contrast: Float, maxWidth: Int, maxHeight: Int): Bitmap {
+    fun transformPhoto(source: Bitmap, rotation: Float, brightness: Float, contrast: Float, maxWidth: Int, maxHeight: Int, keepRatio: Boolean = true): Bitmap {
+        require(maxWidth in 1..10000 && maxHeight in 1..10000) { "Invalid output dimensions" }
         val matrix = android.graphics.Matrix().apply { postRotate(rotation) }
         val rotated = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
-        val scale = min(maxWidth.toFloat() / rotated.width, maxHeight.toFloat() / rotated.height).coerceAtMost(1f)
-        val w = (rotated.width * scale).toInt().coerceAtLeast(1)
-        val h = (rotated.height * scale).toInt().coerceAtLeast(1)
+        val scale = min(maxWidth.toFloat() / rotated.width, maxHeight.toFloat() / rotated.height)
+        val w = if (keepRatio) (rotated.width * scale).toInt().coerceAtLeast(1) else maxWidth
+        val h = if (keepRatio) (rotated.height * scale).toInt().coerceAtLeast(1) else maxHeight
         val output = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val c = contrast.coerceIn(0.5f, 2f)
@@ -167,6 +188,61 @@ object AdvancedPdfTools {
         Canvas(output).drawBitmap(rotated, null, Rect(0, 0, w, h), paint)
         if (rotated !== source) rotated.recycle()
         return output
+    }
+
+    /** Fast two-pass box blur. Works offline and avoids allocating full-size temporary bitmaps. */
+    fun blurPhoto(source: Bitmap, radius: Int = 16): Bitmap {
+        val r = radius.coerceIn(1, 40)
+        val width = source.width
+        val height = source.height
+        val input = IntArray(width * height)
+        source.getPixels(input, 0, width, 0, 0, width, height)
+        val temp = IntArray(input.size)
+        val output = IntArray(input.size)
+        val window = r * 2 + 1
+        for (y in 0 until height) {
+            var red = 0L; var green = 0L; var blue = 0L
+            for (k in -r..r) {
+                val c = input[y * width + k.coerceIn(0, width - 1)]
+                red += Color.red(c); green += Color.green(c); blue += Color.blue(c)
+            }
+            for (x in 0 until width) {
+                temp[y * width + x] = Color.rgb((red / window).toInt(), (green / window).toInt(), (blue / window).toInt())
+                val remove = input[y * width + (x - r).coerceIn(0, width - 1)]
+                val add = input[y * width + (x + r + 1).coerceIn(0, width - 1)]
+                red += Color.red(add) - Color.red(remove)
+                green += Color.green(add) - Color.green(remove)
+                blue += Color.blue(add) - Color.blue(remove)
+            }
+        }
+        for (x in 0 until width) {
+            var red = 0L; var green = 0L; var blue = 0L
+            for (k in -r..r) {
+                val c = temp[k.coerceIn(0, height - 1) * width + x]
+                red += Color.red(c); green += Color.green(c); blue += Color.blue(c)
+            }
+            for (y in 0 until height) {
+                output[y * width + x] = Color.rgb((red / window).toInt(), (green / window).toInt(), (blue / window).toInt())
+                val remove = temp[(y - r).coerceIn(0, height - 1) * width + x]
+                val add = temp[(y + r + 1).coerceIn(0, height - 1) * width + x]
+                red += Color.red(add) - Color.red(remove)
+                green += Color.green(add) - Color.green(remove)
+                blue += Color.blue(add) - Color.blue(remove)
+            }
+        }
+        return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
+    }
+
+    /** Crop a consistent percentage from each page using that page's own dimensions. */
+    fun cropMargins(source: PDDocument, fraction: Float, output: File) {
+        require(fraction in 0f..0.45f) { "Crop margin must be between 0% and 45%" }
+        source.pages.forEach { page ->
+            val box = page.mediaBox
+            val dx = box.width * fraction
+            val dy = box.height * fraction
+            page.cropBox = com.tom_roush.pdfbox.pdmodel.common.PDRectangle(dx, dy, box.width - 2f * dx, box.height - 2f * dy)
+        }
+        source.save(output)
     }
 
     /** Adds a transparent PNG signature to the lower-right of the final PDF page. */
