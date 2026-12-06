@@ -91,6 +91,7 @@ fun DigitalSaathiPublicApp() {
     var passportCopies by remember { mutableStateOf("6") }
     var pdfPages by remember { mutableStateOf("1") }
     var watermarkText by remember { mutableStateOf("Digital Saathi") }
+    var pdfPassword by remember { mutableStateOf("") }
 
     fun keep(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -381,6 +382,44 @@ fun DigitalSaathiPublicApp() {
                         } catch (e: Exception) { message = "Split नहीं हुआ: ${e.localizedMessage ?: "त्रुटि"}" }
                         finally { busy = false }
                     }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && !busy) { Text("चुने हुए पेज अलग PDF बनाएं") }
+                    Button(onClick = {
+                        val uri = toolPdf ?: return@Button
+                        if (busy) return@Button
+                        busy = true
+                        try {
+                            val source = AdvancedPdfTools.load(context, uri)
+                            val indexes = pdfPages.split(',').flatMap { token ->
+                                val parts = token.trim().split('-')
+                                val a = parts[0].toInt()
+                                val b = if (parts.size > 1) parts[1].toInt() else a
+                                require(a >= 1 && b >= a && b <= source.numberOfPages)
+                                (a..b).map { it - 1 }
+                            }.distinct()
+                            val dest = File(context.cacheDir, "DigitalSaathi_DeletePages_${System.currentTimeMillis()}.pdf")
+                            AdvancedPdfTools.deletePages(source, indexes, dest)
+                            source.close()
+                            output = publishFile(dest, "application/pdf")
+                            outputName = "PDF पेज हटाए गए"
+                            message = "${indexes.size} पेज हटाकर नई PDF तैयार।"
+                        } catch (e: Exception) { message = "पेज नहीं हटे: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy = false }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && pdfPages.isNotBlank() && !busy) { Text("चुने हुए पेज हटाएं") }
+                    OutlinedTextField(value = pdfPassword, onValueChange = { pdfPassword = it.take(64) }, label = { Text("PDF Password (कम से कम 4 अक्षर)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Button(onClick = {
+                        val uri = toolPdf ?: return@Button
+                        if (busy || pdfPassword.length < 4) { message = "कम से कम 4 अक्षर का पासवर्ड लिखें"; return@Button }
+                        busy = true
+                        try {
+                            val source = AdvancedPdfTools.load(context, uri)
+                            val dest = File(context.cacheDir, "DigitalSaathi_Protected_${System.currentTimeMillis()}.pdf")
+                            AdvancedPdfTools.protect(source, pdfPassword, dest)
+                            source.close()
+                            output = publishFile(dest, "application/pdf")
+                            outputName = "Password Protected PDF"
+                            message = "PDF पर पासवर्ड लगाया गया। पासवर्ड सुरक्षित रखें।"
+                        } catch (e: Exception) { message = "पासवर्ड नहीं लगा: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy = false }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && pdfPassword.length >= 4 && !busy) { Text("PDF पर Password लगाएं") }
                     OutlinedTextField(value = watermarkText, onValueChange = { watermarkText = it.take(50) }, label = { Text("Watermark टेक्स्ट") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Button(onClick = {
                         val uri = toolPdf ?: return@Button
