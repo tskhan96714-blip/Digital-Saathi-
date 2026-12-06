@@ -1,5 +1,6 @@
 package com.digitalsaathi.app
 
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
@@ -18,6 +19,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
@@ -46,6 +48,12 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
+import com.google.mlkit.vision.segmentation.Segmentation
+import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.BinaryBitmap
@@ -114,6 +122,7 @@ fun DigitalSaathiPublicApp() {
     var idOrg by remember { mutableStateOf("") }
     var idNumber by remember { mutableStateOf("") }
     var scannerBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var bgBusy by remember { mutableStateOf(false) }
 
     fun keep(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -199,6 +208,20 @@ fun DigitalSaathiPublicApp() {
             } catch (e: Exception) { scanResult = ""; message = "इस फोटो में QR/Barcode नहीं पढ़ पाया: ${e.localizedMessage ?: "त्रुटि"}" }
         }
     }
+    val documentScannerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if(result.resultCode==Activity.RESULT_OK) {
+            val scan=GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+            val pdfUri=scan?.pdf?.uri
+            if(pdfUri!=null) {
+                try {
+                    val file=File(context.cacheDir,"DigitalSaathi_SmartScan_${System.currentTimeMillis()}.pdf")
+                    context.contentResolver.openInputStream(pdfUri).use{input->FileOutputStream(file).use{out->(input?:error("PDF नहीं मिली")).copyTo(out)}}
+                    output=publishFile(file,"application/pdf");outputName="Smart Scanned PDF";outputMime="application/pdf"
+                    message="${scan.pages?.size ?: 0} पेज की auto-cropped PDF सेव हो गई।"
+                }catch(e:Exception){message="स्कैन PDF सेव नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}"}
+            } else message="स्कैन पूरा हुआ, लेकिन PDF परिणाम नहीं मिला।"
+        } else if(result.resultCode==Activity.RESULT_CANCELED) message="स्कैन रद्द किया गया।"
+    }
     val cameraPreviewLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
         scannerBitmap = bmp
         if (bmp != null) message = "कैमरा फोटो मिल गई। अब PDF में सेव कर सकते हैं।"
@@ -276,7 +299,8 @@ fun DigitalSaathiPublicApp() {
                     HomeAction("Passport Photo Maker", "पासपोर्ट साइज फोटो और 4×6 प्रिंट शीट", Icons.Default.Badge) { screen = "passport" }
                     HomeAction("QR Code Generator", "Text, URL या Wi-Fi के लिए QR बनाएं", Icons.Default.QrCode) { screen = "qr" }
                     HomeAction("Text to PDF", "लिखे हुए टेक्स्ट की PDF बनाएं", Icons.Default.Description) { screen = "text_pdf" }
-                    HomeAction("Camera Document Scanner", "कैमरे से पेज की फोटो लेकर PDF बनाएं", Icons.Default.DocumentScanner) { screen = "camera_scan" }
+                    HomeAction("Camera Document Scanner", "Auto edge detection, crop और multi-page PDF", Icons.Default.DocumentScanner) { screen = "camera_scan" }
+                    HomeAction("AI Background Studio", "फोटो से व्यक्ति का background हटाएं", Icons.Default.AutoFixHigh) { screen = "background_studio" }
                     HomeAction("QR / Barcode Scanner", "फोटो से QR या Barcode पढ़ें", Icons.Default.QrCodeScanner) { screen = "code_scan" }
                     HomeAction("Barcode Generator", "CODE 128 Barcode PNG बनाएं", Icons.Default.ViewWeek) { screen = "barcode" }
                     HomeAction("Resume Maker", "अपना बेसिक Resume PDF बनाएं", Icons.Default.Description) { screen = "resume" }
@@ -661,23 +685,83 @@ fun DigitalSaathiPublicApp() {
                     }, modifier = Modifier.fillMaxWidth(), enabled = utilityText.isNotBlank() && !busy) { Text("PDF बनाएं") }
                 } else if (screen == "camera_scan") {
                     Spacer(Modifier.height(12.dp))
-                    Text("Camera Document Scanner", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
-                    Text("कैमरे से दस्तावेज़ की फोटो लें। यह संस्करण कैमरा ऐप का preview उपयोग करता है; automatic edge detection अभी शामिल नहीं है।", color=Color.Gray, fontSize=13.sp)
-                    Button(onClick={ cameraPreviewLauncher.launch(null) }, modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.CameraAlt,null); Spacer(Modifier.width(8.dp)); Text("कैमरा खोलें") }
-                    scannerBitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().weight(1f), contentScale=ContentScale.Fit) } ?: Spacer(Modifier.weight(1f))
+                    Text("Smart Document Scanner", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
+                    Text("Google ML Kit scanner से अपने आप किनारे पहचानें, crop/straighten करें और कई पेज एक PDF में जोड़ें।", color=Color.Gray, fontSize=13.sp)
+                    Spacer(Modifier.height(12.dp))
                     Button(onClick={
-                        val bmp=scannerBitmap ?: return@Button
-                        try { val doc=PdfDocument(); addBitmapPage(doc,bmp,1); output=savePdf(doc,"DigitalSaathi_Scan_${System.currentTimeMillis()}.pdf"); outputName="Scanned Document"; message="स्कैन PDF सेव हो गई।" }
-                        catch(e:Exception){ message="PDF नहीं बनी: ${e.localizedMessage ?: "त्रुटि"}" }
-                    }, modifier=Modifier.fillMaxWidth(), enabled=scannerBitmap!=null) { Text("स्कैन को PDF में सेव करें") }
+                        val options=GmsDocumentScanningOptions.Builder()
+                            .setGalleryImportAllowed(true)
+                            .setPageLimit(30)
+                            .setResultFormats(GmsDocumentScanningOptions.RESULT_FORMAT_PDF, GmsDocumentScanningOptions.RESULT_FORMAT_JPEG)
+                            .setScannerMode(GmsDocumentScanningOptions.SCANNER_MODE_FULL)
+                            .build()
+                        GmsDocumentScanning.getClient(options).getStartScanIntent(context as Activity)
+                            .addOnSuccessListener { sender -> documentScannerLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
+                            .addOnFailureListener { e -> message="Scanner शुरू नहीं हुआ: ${e.localizedMessage ?: "त्रुटि"}" }
+                    }, modifier=Modifier.fillMaxWidth(), enabled=!busy) { Icon(Icons.Default.DocumentScanner,null); Spacer(Modifier.width(8.dp)); Text("Auto Scan शुरू करें") }
+                    Text("फीचर: Auto edge detection • Perspective correction • Multi-page • PDF/JPG", color=Ink, fontSize=13.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("स्कैन पूरा होने पर PDF अपने आप Downloads/DigitalSaathi में सेव होगी।", color=Color.Gray, fontSize=12.sp)
                 } else if (screen == "code_scan") {
                     Spacer(Modifier.height(12.dp))
-                    Text("QR / Barcode Scanner", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
-                    Text("गैलरी की फोटो से QR या Barcode पढ़ें।", color=Color.Gray, fontSize=13.sp)
-                    Button(onClick={ barcodeImagePicker.launch("image/*") }, modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Image,null); Spacer(Modifier.width(8.dp)); Text("कोड वाली फोटो चुनें") }
+                    Text("Live QR / Barcode Scanner", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
+                    Text("कैमरे से सीधे QR Code और Barcode स्कैन करें। कैमरा permission की जरूरत Google scanner UI संभालता है।", color=Color.Gray, fontSize=13.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick={
+                        GmsBarcodeScanning.getClient(context).startScan()
+                            .addOnSuccessListener { barcode -> scanResult=barcode.rawValue.orEmpty(); message=if(scanResult.isBlank()) "कोई readable code नहीं मिला" else "QR/Barcode सफलतापूर्वक स्कैन हुआ।" }
+                            .addOnFailureListener { e -> message="Scanner error: ${e.localizedMessage ?: "त्रुटि"}" }
+                    },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.QrCodeScanner,null);Spacer(Modifier.width(8.dp));Text("कैमरा से स्कैन करें")}
+                    OutlinedButton(onClick={barcodeImagePicker.launch("image/*")},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Image,null);Spacer(Modifier.width(8.dp));Text("गैलरी से फोटो स्कैन करें")}
                     if(scanResult.isNotBlank()) OutlinedTextField(value=scanResult,onValueChange={scanResult=it},label={Text("पढ़ा गया परिणाम")},modifier=Modifier.fillMaxWidth().weight(1f))
                     else Spacer(Modifier.weight(1f))
-                    if(scanResult.isNotBlank()) Button(onClick={ val i=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,scanResult)};context.startActivity(Intent.createChooser(i,"परिणाम शेयर करें"))},modifier=Modifier.fillMaxWidth()){Text("परिणाम शेयर करें")}
+                    if(scanResult.isNotBlank()) Button(onClick={val i=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,scanResult)};context.startActivity(Intent.createChooser(i,"परिणाम शेयर करें"))},modifier=Modifier.fillMaxWidth()){Text("परिणाम शेयर करें")}
+                } else if (screen == "background_studio") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("AI Background Studio",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
+                    Text("Selfie/person फोटो से background हटाकर transparent PNG बनाएं। AI segmentation फोन पर चलता है; पहली बार मॉडल डाउनलोड होने के लिए internet लग सकता है।",color=Color.Gray,fontSize=13.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick={imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.AddPhotoAlternate,null);Spacer(Modifier.width(8.dp));Text(if(photos.isEmpty()) "फोटो चुनें" else "दूसरी फोटो चुनें")}
+                    if(photos.isNotEmpty()) {
+                        val preview=remember(photos.first()){try{readBitmap(photos.first())}catch(_:Exception){null}}
+                        preview?.let{Image(it.asImageBitmap(),null,Modifier.fillMaxWidth().weight(1f),contentScale=ContentScale.Fit)}
+                    } else Spacer(Modifier.weight(1f))
+                    Button(onClick={
+                        val uri=photos.firstOrNull()
+                        if(uri==null||bgBusy){message="पहले फोटो चुनें";return@Button}
+                        bgBusy=true
+                        try {
+                            val original=readBitmap(uri)
+                            val maxSide=1024
+                            val scale=minOf(1f,maxSide.toFloat()/maxOf(original.width,original.height))
+                            val inputBitmap=if(scale<1f) Bitmap.createScaledBitmap(original,(original.width*scale).toInt().coerceAtLeast(1),(original.height*scale).toInt().coerceAtLeast(1),true) else original
+                            val options=SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).enableRawSizeMask().build()
+                            Segmentation.getClient(options).process(InputImage.fromBitmap(inputBitmap,0))
+                                .addOnSuccessListener { result ->
+                                    try {
+                                        val mask=result.buffer
+                                        mask.rewind()
+                                        val w=result.width;val h=result.height
+                                        val pixels=IntArray(w*h)
+                                        for(y in 0 until h) for(x in 0 until w) {
+                                            val probability=mask.getFloat().coerceIn(0f,1f)
+                                            val src=inputBitmap.getPixel(x,y)
+                                            val alpha=((probability-0.12f)/0.76f).coerceIn(0f,1f)
+                                            pixels[y*w+x]=(src and 0x00FFFFFF) or ((alpha*255f).toInt() shl 24)
+                                        }
+                                        val cutout=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+                                        cutout.setPixels(pixels,0,w,0,0,w,h)
+                                        val dest=File(context.cacheDir,"DigitalSaathi_BG_Removed_${System.currentTimeMillis()}.png")
+                                        FileOutputStream(dest).use{cutout.compress(Bitmap.CompressFormat.PNG,100,it)}
+                                        output=publishFile(dest,"image/png");outputName="Background Removed PNG";outputMime="image/png"
+                                        message="Background हट गया। Transparent PNG Downloads/DigitalSaathi में सेव है।"
+                                        cutout.recycle()
+                                    }catch(e:Exception){message="Background process नहीं हुआ: ${e.localizedMessage ?: "त्रुटि"}"}
+                                    finally{if(inputBitmap!==original)inputBitmap.recycle();original.recycle();bgBusy=false}
+                                }
+                                .addOnFailureListener { e -> if(inputBitmap!==original)inputBitmap.recycle();original.recycle();bgBusy=false;message="AI model नहीं चला: ${e.localizedMessage ?: "त्रुटि"}" }
+                        }catch(e:Exception){bgBusy=false;message="फोटो नहीं खुली: ${e.localizedMessage ?: "त्रुटि"}"}
+                    },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!bgBusy){if(bgBusy) CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp) else Text("AI से Background हटाएं")}
                 } else if (screen == "barcode") {
                     Spacer(Modifier.height(12.dp))
                     Text("Barcode Generator", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
