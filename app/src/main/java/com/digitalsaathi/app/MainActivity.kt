@@ -360,7 +360,7 @@ fun DigitalSaathiPublicApp() {
                         HomeToolItem("ID Card Maker","ID Card PDF",Icons.Default.CreditCard,"id_card")
                     )) { screen=it; output=null }
                     Spacer(Modifier.height(18.dp))
-                    Text("Digital Saathi • Version 2.5 • Files stay on your device",Modifier.fillMaxWidth(),color=Color.Gray,fontSize=11.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("Digital Saathi • Version 2.6 • Files stay on your device",Modifier.fillMaxWidth(),color=Color.Gray,fontSize=11.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                 } else if (screen == "photos") {
                     Spacer(Modifier.height(12.dp))
