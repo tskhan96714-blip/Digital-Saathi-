@@ -10,8 +10,8 @@ android {
         applicationId = "com.digitalsaathi.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.2"
+        versionCode = 13
+        versionName = "2.3"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

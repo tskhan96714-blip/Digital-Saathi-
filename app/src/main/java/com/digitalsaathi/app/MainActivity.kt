@@ -319,7 +319,7 @@ fun DigitalSaathiPublicApp() {
                     HomeAction("Resume Maker", "अपना बेसिक Resume PDF बनाएं", Icons.Default.Description) { screen = "resume" }
                     HomeAction("ID Card Maker", "नाम और विवरण से ID Card PDF बनाएं", Icons.Default.CreditCard) { screen = "id_card" }
                     Spacer(Modifier.height(12.dp))
-                    Text("Digital Saathi Public Edition • 2.0", color = Color.Gray, fontSize = 11.sp)
+                    Text("Digital Saathi Public Edition • 2.3", color = Color.Gray, fontSize = 11.sp)
                 } else if (screen == "photos") {
                     Spacer(Modifier.height(12.dp))
                     Text("फोटो से PDF", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
@@ -824,7 +824,7 @@ fun DigitalSaathiPublicApp() {
                     Spacer(Modifier.height(12.dp))
                     Text("AI Background Studio",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
                     Text("Selfie/person फोटो से background हटाएं या रंग बदलें। AI segmentation फोन पर चलता है; पहली बार मॉडल डाउनलोड होने के लिए internet लग सकता है।",color=Color.Gray,fontSize=13.sp)
-                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){ listOf("Transparent","White","Blue","Red","Green","Yellow","Pink","Black").forEach{v->FilterChip(selected=bgChoice==v,onClick={bgChoice=v},label={Text(v)})} }
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){ listOf("Transparent","White","Blue","Red","Green","Yellow","Pink","Black","Custom").forEach{v->FilterChip(selected=bgChoice==v,onClick={bgChoice=v},label={Text(v)})} }
                     OutlinedTextField(value=bgCustomHex,onValueChange={bgCustomHex=it.take(7)},label={Text("Custom HEX रंग (#RRGGBB)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                     Spacer(Modifier.height(10.dp))
                     Button(onClick={imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.AddPhotoAlternate,null);Spacer(Modifier.width(8.dp));Text(if(photos.isEmpty()) "फोटो चुनें" else "दूसरी फोटो चुनें")}
