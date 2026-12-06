@@ -131,6 +131,7 @@ fun DigitalSaathiPublicApp() {
     var scannerBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var bgBusy by remember { mutableStateOf(false) }
     var bgChoice by remember { mutableStateOf("Transparent") }
+    var bgCustomHex by remember { mutableStateOf("#FFFFFF") }
     var signatureText by remember { mutableStateOf("") }
     var signaturePoints by remember { mutableStateOf(listOf<Offset>()) }
     var signatureCanvasWidth by remember { mutableFloatStateOf(1f) }
@@ -570,6 +571,25 @@ fun DigitalSaathiPublicApp() {
                         finally { busy = false }
                     }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && !busy) { Text("PDF के पेज JPG में बदलें (ZIP)") }
                     Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick={imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth()){Text("हस्ताक्षर की PNG चुनें (पहले Signature Maker में बनाएं)")}
+                    Button(onClick={
+                        val uri=toolPdf ?: return@Button
+                        val sig=photos.firstOrNull() ?: run { message="पहले हस्ताक्षर PNG चुनें"; return@Button }
+                        if(busy)return@Button
+                        busy=true
+                        try {
+                            val source=AdvancedPdfTools.load(context,uri)
+                            val sigBitmap=readBitmap(sig)
+                            val sigFile=File(context.cacheDir,"signature_overlay_"+System.currentTimeMillis()+".png")
+                            FileOutputStream(sigFile).use{sigBitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
+                            sigBitmap.recycle()
+                            val dest=File(context.cacheDir,"DigitalSaathi_Signed_"+System.currentTimeMillis()+".pdf")
+                            AdvancedPdfTools.addSignature(source,sigFile,dest)
+                            source.close()
+                            output=publishFile(dest,"application/pdf");outputName="Signed PDF";outputMime="application/pdf";message="हस्ताक्षर PDF के आखिरी पेज पर जुड़ गया।"
+                        }catch(e:Exception){message="PDF पर हस्ताक्षर नहीं लगा: "+(e.localizedMessage ?: "त्रुटि")}
+                        finally{busy=false}
+                    },modifier=Modifier.fillMaxWidth(),enabled=toolPdf!=null&&photos.isNotEmpty()&&!busy){Text("PDF के आखिरी पेज पर Signature लगाएं")}
                     Button(onClick = {
                         val uri = toolPdf ?: return@Button
                         if (busy) return@Button
@@ -805,6 +825,7 @@ fun DigitalSaathiPublicApp() {
                     Text("AI Background Studio",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
                     Text("Selfie/person फोटो से background हटाएं या रंग बदलें। AI segmentation फोन पर चलता है; पहली बार मॉडल डाउनलोड होने के लिए internet लग सकता है।",color=Color.Gray,fontSize=13.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){ listOf("Transparent","White","Blue","Red","Green","Yellow","Pink","Black").forEach{v->FilterChip(selected=bgChoice==v,onClick={bgChoice=v},label={Text(v)})} }
+                    OutlinedTextField(value=bgCustomHex,onValueChange={bgCustomHex=it.take(7)},label={Text("Custom HEX रंग (#RRGGBB)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                     Spacer(Modifier.height(10.dp))
                     Button(onClick={imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.AddPhotoAlternate,null);Spacer(Modifier.width(8.dp));Text(if(photos.isEmpty()) "फोटो चुनें" else "दूसरी फोटो चुनें")}
                     if(photos.isNotEmpty()) {
@@ -832,7 +853,7 @@ fun DigitalSaathiPublicApp() {
                                             val probability=mask.getFloat().coerceIn(0f,1f)
                                             val src=inputBitmap.getPixel(x,y)
                                             val alpha=((probability-0.12f)/0.76f).coerceIn(0f,1f)
-                                            if(bgChoice=="Transparent") pixels[y*w+x]=(src and 0x00FFFFFF) or ((alpha*255f).toInt() shl 24) else { val bg=when(bgChoice){"White"->android.graphics.Color.WHITE;"Blue"->android.graphics.Color.rgb(35,100,210);"Red"->android.graphics.Color.RED;"Green"->android.graphics.Color.GREEN;"Yellow"->android.graphics.Color.YELLOW;"Pink"->android.graphics.Color.rgb(255,192,203);else->android.graphics.Color.BLACK}; val inv=1f-alpha; pixels[y*w+x]=android.graphics.Color.rgb((android.graphics.Color.red(src)*alpha+android.graphics.Color.red(bg)*inv).toInt(),(android.graphics.Color.green(src)*alpha+android.graphics.Color.green(bg)*inv).toInt(),(android.graphics.Color.blue(src)*alpha+android.graphics.Color.blue(bg)*inv).toInt()) }
+                                            if(bgChoice=="Transparent") pixels[y*w+x]=(src and 0x00FFFFFF) or ((alpha*255f).toInt() shl 24) else { val bg=when(bgChoice){"White"->android.graphics.Color.WHITE;"Blue"->android.graphics.Color.rgb(35,100,210);"Red"->android.graphics.Color.RED;"Green"->android.graphics.Color.GREEN;"Yellow"->android.graphics.Color.YELLOW;"Pink"->android.graphics.Color.rgb(255,192,203);"Black"->android.graphics.Color.BLACK;else->try{android.graphics.Color.parseColor(bgCustomHex)}catch(_:Exception){android.graphics.Color.WHITE}}; val inv=1f-alpha; pixels[y*w+x]=android.graphics.Color.rgb((android.graphics.Color.red(src)*alpha+android.graphics.Color.red(bg)*inv).toInt(),(android.graphics.Color.green(src)*alpha+android.graphics.Color.green(bg)*inv).toInt(),(android.graphics.Color.blue(src)*alpha+android.graphics.Color.blue(bg)*inv).toInt()) }
                                         }
                                         val cutout=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
                                         cutout.setPixels(pixels,0,w,0,0,w,h)
@@ -1071,6 +1092,22 @@ fun DigitalSaathiPublicApp() {
                         val uri=photos.firstOrNull() ?: return@OutlinedButton
                         try { val bmp=readBitmap(uri); val opts=FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).build(); FaceDetection.getClient(opts).process(InputImage.fromBitmap(bmp,0)).addOnSuccessListener { faces -> try { val face=faces.maxByOrNull{it.boundingBox.width()*it.boundingBox.height()}; if(face==null) message="फोटो में चेहरा नहीं मिला।" else { val b=face.boundingBox; val side=(maxOf(b.width(),b.height())*2.2f).toInt().coerceAtLeast(1); val left=(b.centerX()-side/2).coerceIn(0,(bmp.width-1).coerceAtLeast(0)); val top=(b.centerY()-side/2).coerceIn(0,(bmp.height-1).coerceAtLeast(0)); val crop=Bitmap.createBitmap(bmp,left,top,minOf(side,bmp.width-left).coerceAtLeast(1),minOf(side,bmp.height-top).coerceAtLeast(1)); val f=File(context.cacheDir,"DigitalSaathi_FaceCrop_"+System.currentTimeMillis()+".jpg"); FileOutputStream(f).use{crop.compress(Bitmap.CompressFormat.JPEG,95,it)}; output=publishFile(f,"image/jpeg");outputName="Face Auto Crop";outputMime="image/jpeg";message="चेहरे के आसपास auto crop तैयार है।";crop.recycle() } } catch(e:Exception){message="Face crop नहीं हुआ: "+(e.localizedMessage ?: "त्रुटि")} finally{bmp.recycle()} }.addOnFailureListener{e->bmp.recycle();message="Face detection नहीं चला: "+(e.localizedMessage ?: "त्रुटि")} } catch(e:Exception){message="फोटो नहीं खुली: "+(e.localizedMessage ?: "त्रुटि")}
                     },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("Face Auto Crop करें")}
+                    OutlinedButton(onClick={
+                        if(photos.isEmpty()){message="पहले एक या अधिक फोटो चुनें";return@OutlinedButton}
+                        try {
+                            val zip=File(context.cacheDir,"DigitalSaathi_Batch_JPG_"+System.currentTimeMillis()+".zip")
+                            java.util.zip.ZipOutputStream(FileOutputStream(zip)).use{zos->
+                                photos.forEachIndexed{index,uri->
+                                    val bmp=readBitmap(uri)
+                                    zos.putNextEntry(java.util.zip.ZipEntry("image_"+(index+1)+".jpg"))
+                                    val stream=java.io.ByteArrayOutputStream()
+                                    bmp.compress(Bitmap.CompressFormat.JPEG,90,stream)
+                                    zos.write(stream.toByteArray());zos.closeEntry();bmp.recycle()
+                                }
+                            }
+                            output=publishFile(zip,"application/zip");outputName="Batch JPG ZIP";outputMime="application/zip";message=photos.size.toString()+" फोटो JPG में बदलकर ZIP में सेव हुईं।"
+                        }catch(e:Exception){message="Batch conversion नहीं हुई: "+(e.localizedMessage ?: "त्रुटि")}
+                    },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("सभी चुनी फोटो JPG में Convert करें (ZIP)")}
                     OutlinedButton(onClick={
                         val uri=photos.firstOrNull() ?: return@OutlinedButton
                         try { val bmp=if(Build.VERSION.SDK_INT>=28) android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver,uri)) else readBitmap(uri); val f=File(context.cacheDir,"DigitalSaathi_HEIC_to_JPG_"+System.currentTimeMillis()+".jpg"); FileOutputStream(f).use{bmp.compress(Bitmap.CompressFormat.JPEG,92,it)};bmp.recycle();output=publishFile(f,"image/jpeg");outputName="HEIC to JPG";outputMime="image/jpeg";message="यदि फोन का decoder HEIC/HEIF support करता है तो JPG बन गई।" } catch(e:Exception){message="HEIC/HEIF decode नहीं हुई: "+(e.localizedMessage ?: "त्रुटि")}

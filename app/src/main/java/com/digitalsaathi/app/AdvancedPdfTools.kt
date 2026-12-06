@@ -169,6 +169,21 @@ object AdvancedPdfTools {
         return output
     }
 
+    /** Adds a transparent PNG signature to the lower-right of the final PDF page. */
+    fun addSignature(source: PDDocument, signaturePng: File, output: File) {
+        require(source.numberOfPages > 0) { "PDF has no pages" }
+        require(signaturePng.exists() && signaturePng.length() > 0L) { "Signature image is missing" }
+        val page = source.getPage(source.numberOfPages - 1)
+        val image = com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject.createFromFileByContent(signaturePng, source)
+        val box = page.mediaBox
+        val width = (box.width * 0.28f).coerceAtMost(170f)
+        val height = width * image.height.toFloat() / image.width.toFloat()
+        com.tom_roush.pdfbox.pdmodel.PDPageContentStream(source, page, com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode.APPEND, true, true).use { stream ->
+            stream.drawImage(image, box.width - width - 36f, 36f, width, height)
+        }
+        source.save(output)
+    }
+
     fun saveJpeg(bitmap: Bitmap, output: File, quality: Int): Long {
         FileOutputStream(output).use { bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(10, 100), it) }
         return output.length()
