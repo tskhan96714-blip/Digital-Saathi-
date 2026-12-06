@@ -359,7 +359,7 @@ fun DigitalSaathiPublicApp() {
                         HomeToolItem("ID Card Maker","ID Card PDF",Icons.Default.CreditCard,"id_card")
                     )) { screen=it; output=null }
                     Spacer(Modifier.height(18.dp))
-                    Text("Digital Saathi • Version 2.4 • Files stay on your device",Modifier.fillMaxWidth(),color=Color.Gray,fontSize=11.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("Digital Saathi • Version 2.5 • Files stay on your device",Modifier.fillMaxWidth(),color=Color.Gray,fontSize=11.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                 } else if (screen == "photos") {
                     Spacer(Modifier.height(12.dp))
@@ -679,9 +679,7 @@ fun DigitalSaathiPublicApp() {
                         try {
                             val source=AdvancedPdfTools.load(context,uri)
                             val dest=File(context.cacheDir,"DigitalSaathi_Cropped_${System.currentTimeMillis()}.pdf")
-                            val indexes=(0 until source.numberOfPages).toList()
-                            val first=source.getPage(0).mediaBox
-                            AdvancedPdfTools.crop(source,indexes,first.width*.05f,first.height*.05f,first.width*.95f,first.height*.95f,dest)
+                            AdvancedPdfTools.cropMargins(source,0.05f,dest)
                             source.close()
                             output=publishFile(dest,"application/pdf");outputName="Cropped PDF";message="हर पेज के चारों ओर 5% margin crop किया गया।"
                         }catch(e:Exception){message="Crop नहीं हुआ: ${e.localizedMessage ?: "त्रुटि"}"}
@@ -936,7 +934,7 @@ fun DigitalSaathiPublicApp() {
                         if(signaturePoints.size<2){message="पहले बॉक्स में उंगली से हस्ताक्षर बनाएं";return@Button}
                         try {
                             val bmp=Bitmap.createBitmap(1400,460,Bitmap.Config.ARGB_8888)
-                            val c=Canvas(bmp);c.drawColor(android.graphics.Color.WHITE)
+                            val c=Canvas(bmp);c.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
                             val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.BLACK;style=Paint.Style.STROKE;strokeWidth=12f;strokeCap=Paint.Cap.ROUND;strokeJoin=Paint.Join.ROUND}
                             val path=android.graphics.Path();var started=false
                             signaturePoints.forEach { pt ->
@@ -1186,7 +1184,9 @@ fun DigitalSaathiPublicApp() {
                         busy = true
                         try {
                             val original = readBitmap(uri)
-                            val edited = AdvancedPdfTools.transformPhoto(original, photoRotation, photoBrightness, photoContrast, 3000, 4000)
+                            val targetWidth = photoResizeWidth.toIntOrNull()?.takeIf { it in 1..10000 } ?: error("Width 1 से 10000 px के बीच रखें")
+                            val targetHeight = photoResizeHeight.toIntOrNull()?.takeIf { it in 1..10000 } ?: error("Height 1 से 10000 px के बीच रखें")
+                            val edited = AdvancedPdfTools.transformPhoto(original, photoRotation, photoBrightness, photoContrast, targetWidth, targetHeight, photoKeepRatio)
                             val dest = File(context.cacheDir, "DigitalSaathi_Photo_${System.currentTimeMillis()}.jpg")
                             val actual = AdvancedPdfTools.compressPhotoToTarget(edited, target * 1024L, dest)
                             original.recycle()
@@ -1291,7 +1291,7 @@ fun DigitalSaathiPublicApp() {
 
                     OutlinedButton(onClick={
                         val uri=photos.firstOrNull() ?: return@OutlinedButton
-                        try { val bmp=readBitmap(uri); val small=Bitmap.createScaledBitmap(bmp,(bmp.width/8).coerceAtLeast(1),(bmp.height/8).coerceAtLeast(1),true); val blur=Bitmap.createScaledBitmap(small,bmp.width,bmp.height,true); val f=File(context.cacheDir,"DigitalSaathi_Blur_"+System.currentTimeMillis()+".jpg"); FileOutputStream(f).use{blur.compress(Bitmap.CompressFormat.JPEG,92,it)}; bmp.recycle();small.recycle();blur.recycle();output=publishFile(f,"image/jpeg");outputName="Blurred Photo";outputMime="image/jpeg";message="Soft blur फोटो तैयार है।" } catch(e:Exception){message="Blur नहीं हुआ: "+(e.localizedMessage ?: "त्रुटि")}
+                        try { val bmp=readBitmap(uri); val blur=AdvancedPdfTools.blurPhoto(bmp,18); val f=File(context.cacheDir,"DigitalSaathi_Blur_"+System.currentTimeMillis()+".jpg"); FileOutputStream(f).use{blur.compress(Bitmap.CompressFormat.JPEG,92,it)}; bmp.recycle();blur.recycle();output=publishFile(f,"image/jpeg");outputName="Blurred Photo";outputMime="image/jpeg";message="Blurred फोटो तैयार है।" } catch(e:Exception){message="Blur नहीं हुआ: "+(e.localizedMessage ?: "त्रुटि")}
                     },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("Photo Blur करें")}
                     OutlinedButton(onClick={
                         val uri=photos.firstOrNull() ?: return@OutlinedButton
