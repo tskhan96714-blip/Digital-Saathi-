@@ -13,6 +13,7 @@
 - PDF engine helpers: split/extract pages, rearrange pages, rotate pages, delete pages, crop page view, watermark, page numbers, password protection, unlock after correct password, and rasterized image-PDF compression.
 - Photo processing helpers: rotate, resize, brightness/contrast, JPEG export, and best-effort target-byte JPEG compression.
 - OCR Text Scanner screen: extracts Hindi (Devanagari) or English (Latin) text from a selected image using bundled on-device ML Kit recognizers; recognized text can be edited and shared. OCR does not yet create a searchable PDF.
+- Passport Photo Maker: crops a selected photo to a custom millimetre aspect ratio and lays repeated copies onto a 4×6-inch print-sheet PDF. The current version does not remove the original background or automatically detect face position.
 
 ## Important feature status
 

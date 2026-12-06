@@ -86,6 +86,9 @@ fun DigitalSaathiPublicApp() {
     var enhance by remember { mutableStateOf(true) }
     var ocrText by remember { mutableStateOf("") }
     var ocrLanguage by remember { mutableStateOf("Hindi") }
+    var passportWidth by remember { mutableStateOf("35") }
+    var passportHeight by remember { mutableStateOf("45") }
+    var passportCopies by remember { mutableStateOf("6") }
 
     fun keep(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -227,6 +230,7 @@ fun DigitalSaathiPublicApp() {
                     HomeAction("PDF Tools", "PDF घुमाएं और फाइल का आकार घटाएं", Icons.Default.Tune) { screen = "pdf_tools" }
                     HomeAction("Photo Studio", "फोटो Rotate, Enhance और KB में Compress करें", Icons.Default.Image) { screen = "photo_tools" }
                     HomeAction("OCR Text Scanner", "फोटो से हिंदी / English टेक्स्ट निकालें", Icons.Default.TextFields) { screen = "ocr" }
+                    HomeAction("Passport Photo Maker", "पासपोर्ट साइज फोटो और 4×6 प्रिंट शीट", Icons.Default.Badge) { screen = "passport" }
                     Spacer(Modifier.height(12.dp))
                     Text("Digital Saathi Public Edition • 2.0", color = Color.Gray, fontSize = 11.sp)
                 } else if (screen == "photos") {
@@ -421,6 +425,67 @@ fun DigitalSaathiPublicApp() {
                             context.startActivity(Intent.createChooser(send, "टेक्स्ट शेयर करें"))
                         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("टेक्स्ट शेयर करें") }
                     } else Spacer(Modifier.weight(1f))
+                } else if (screen == "passport") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Passport Photo Maker", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("फोटो चुनें और आकार/कॉपी सेट करें। यह फोटो को अनुपात के अनुसार crop करता है; AI background removal नहीं करता।", color = Color.Gray, fontSize = 13.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("फोटो चुनें") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = passportWidth, onValueChange = { passportWidth = it.filter(Char::isDigit).take(3) }, label = { Text("चौड़ाई mm") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = passportHeight, onValueChange = { passportHeight = it.filter(Char::isDigit).take(3) }, label = { Text("ऊंचाई mm") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    OutlinedTextField(value = passportCopies, onValueChange = { passportCopies = it.filter(Char::isDigit).take(2) }, label = { Text("4×6 शीट पर कॉपी (1–12)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick = {
+                        val uri = photos.firstOrNull()
+                        val wmm = passportWidth.toIntOrNull()
+                        val hmm = passportHeight.toIntOrNull()
+                        val copies = passportCopies.toIntOrNull()
+                        if (uri == null || wmm == null || hmm == null || copies == null || wmm !in 10..100 || hmm !in 10..120 || copies !in 1..12 || busy) { message = "फोटो, सही mm आकार और 1–12 कॉपी चुनें"; return@Button }
+                        busy = true
+                        try {
+                            val src = readBitmap(uri)
+                            val pxW = (wmm * 300f / 25.4f).toInt().coerceAtLeast(1)
+                            val pxH = (hmm * 300f / 25.4f).toInt().coerceAtLeast(1)
+                            val ratio = pxW.toFloat() / pxH
+                            val cropW: Int
+                            val cropH: Int
+                            if (src.width.toFloat() / src.height > ratio) { cropH = src.height; cropW = (cropH * ratio).toInt() } else { cropW = src.width; cropH = (cropW / ratio).toInt() }
+                            val cropped = Bitmap.createBitmap(src, (src.width-cropW)/2, (src.height-cropH)/2, cropW, cropH)
+                            val portrait = Bitmap.createScaledBitmap(cropped, pxW, pxH, true)
+                            val sheet = Bitmap.createBitmap(1200, 1800, Bitmap.Config.ARGB_8888)
+                            val canvas = Canvas(sheet)
+                            canvas.drawColor(android.graphics.Color.WHITE)
+                            val margin = 35
+                            val gap = 18
+                            val cols = ((1200 - margin*2 + gap) / (pxW + gap)).coerceAtLeast(1)
+                            val rows = ((1800 - margin*2 + gap) / (pxH + gap)).coerceAtLeast(1)
+                            val count = copies.coerceAtMost((cols * rows).coerceAtMost(12))
+                            val sw = minOf(pxW, (1200-margin*2-(cols-1)*gap)/cols)
+                            val sh = minOf(pxH, (1800-margin*2-(rows-1)*gap)/rows)
+                            val usedCols = minOf(cols,count)
+                            val totalW = usedCols*sw+(usedCols-1)*gap
+                            val totalRows = (count+cols-1)/cols
+                            val totalH = totalRows*sh+(totalRows-1)*gap
+                            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                            repeat(count) { i ->
+                                val x=(1200-totalW)/2+(i%cols)*(sw+gap)
+                                val y=(1800-totalH)/2+(i/cols)*(sh+gap)
+                                canvas.drawBitmap(portrait,null,android.graphics.Rect(x,y,x+sw,y+sh),paint)
+                            }
+                            val pdf=PdfDocument()
+                            val page=pdf.startPage(PdfDocument.PageInfo.Builder(288,432,1).create())
+                            page.canvas.drawBitmap(sheet,null,android.graphics.Rect(0,0,288,432),paint)
+                            pdf.finishPage(page)
+                            output=savePdf(pdf,"DigitalSaathi_Passport_Sheet_${System.currentTimeMillis()}.pdf")
+                            outputName="4×6 Passport Photo Sheet"
+                            outputMime="application/pdf"
+                            message="300 DPI पर crop की गई फोटो और 4×6 inch प्रिंट शीट PDF तैयार। शीट में $count कॉपी फिट हुईं।"
+                            src.recycle(); cropped.recycle(); portrait.recycle(); sheet.recycle()
+                        } catch (e: Exception) { message="Passport शीट नहीं बनी: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy=false }
+                    }, modifier=Modifier.fillMaxWidth(), enabled=photos.isNotEmpty() && !busy) { Text("4×6 प्रिंट शीट PDF बनाएं") }
                 } else if (screen == "photo_tools") {
                     Spacer(Modifier.height(12.dp))
                     Text("Photo Studio", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
