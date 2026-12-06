@@ -571,6 +571,52 @@ fun DigitalSaathiPublicApp() {
                         } catch (e: Exception) { message = "PDF compress नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}" }
                         finally { busy = false }
                     }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && !busy) { Text("PDF का आकार घटाएं") }
+
+                    Button(onClick = {
+                        val uri=toolPdf ?: return@Button
+                        try {
+                            val source=AdvancedPdfTools.load(context,uri)
+                            val indexes=pdfPages.split(',').flatMap { token -> val p=token.trim().split('-'); val a=p[0].toInt(); val b=if(p.size>1)p[1].toInt() else a; require(a>=1&&b>=a&&b<=source.numberOfPages); (a..b).map{it-1} }.distinct()
+                            val dest=File(context.cacheDir,"DigitalSaathi_Extract_${System.currentTimeMillis()}.pdf")
+                            AdvancedPdfTools.extract(source,indexes,dest); source.close()
+                            output=publishFile(dest,"application/pdf");outputName="Extracted PDF";message="चुने हुए पेज अलग सेव हुए।"
+                        }catch(e:Exception){message="Extract नहीं हुआ: ${e.localizedMessage ?: "त्रुटि"}"}
+                    },modifier=Modifier.fillMaxWidth(),enabled=toolPdf!=null&&pdfPages.isNotBlank()&&!busy){Text("पेज Extract करें")}
+                    Button(onClick = {
+                        val uri=toolPdf ?: return@Button
+                        try {
+                            val source=AdvancedPdfTools.load(context,uri)
+                            val order=pdfPages.split(',').map{it.trim().toInt()-1}
+                            val dest=File(context.cacheDir,"DigitalSaathi_Reordered_${System.currentTimeMillis()}.pdf")
+                            AdvancedPdfTools.rearrange(source,order,dest);source.close()
+                            output=publishFile(dest,"application/pdf");outputName="Rearranged PDF";message="नए क्रम में PDF तैयार। सभी पेज नंबर क्रम से लिखें, जैसे 3,1,2"
+                        }catch(e:Exception){message="Rearrange नहीं हुआ: ${e.localizedMessage ?: "सभी पेज नंबर एक बार लिखें"}"}
+                    },modifier=Modifier.fillMaxWidth(),enabled=toolPdf!=null&&pdfPages.isNotBlank()&&!busy){Text("पेज का क्रम बदलें (जैसे 3,1,2)")}
+                    Button(onClick = {
+                        val uri=toolPdf ?: return@Button
+                        try {
+                            val source=AdvancedPdfTools.load(context,uri,pdfPassword)
+                            val dest=File(context.cacheDir,"DigitalSaathi_Unlocked_${System.currentTimeMillis()}.pdf")
+                            AdvancedPdfTools.unlock(source,dest);source.close()
+                            output=publishFile(dest,"application/pdf");outputName="Unlocked PDF";message="यदि पासवर्ड सही था और अनुमति उपलब्ध थी, PDF सेव हो गई।"
+                        }catch(e:Exception){message="PDF unlock नहीं हुई: ${e.localizedMessage ?: "पासवर्ड जांचें"}"}
+                    },modifier=Modifier.fillMaxWidth(),enabled=toolPdf!=null&&!busy){Text("Password वाली PDF Unlock करें")}
+                    Button(onClick = {
+                        val uri=toolPdf ?: return@Button
+                        try {
+                            val source=AdvancedPdfTools.load(context,uri)
+                            val dest=File(context.cacheDir,"DigitalSaathi_Cropped_${System.currentTimeMillis()}.pdf")
+                            source.pages.forEachIndexed { i,p -> val box=p.mediaBox; AdvancedPdfTools.crop(source,listOf(i),box.width*.05f,box.height*.05f,box.width*.95f,box.height*.95f,dest) }
+                            source.close()
+                            output=publishFile(dest,"application/pdf");outputName="Cropped PDF";message="हर पेज के चारों ओर 5% margin crop किया गया।"
+                        }catch(e:Exception){message="Crop नहीं हुआ: ${e.localizedMessage ?: "त्रुटि"}"}
+                    },modifier=Modifier.fillMaxWidth(),enabled=toolPdf!=null&&!busy){Text("PDF के चारों ओर 5% Crop")}
+                    Button(onClick = {
+                        val uri=toolPdf ?: return@Button
+                        val intent=Intent(Intent.ACTION_VIEW).apply{setDataAndType(uri,"application/pdf");addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+                        try{context.startActivity(intent)}catch(_:Exception){message="फोन में PDF viewer उपलब्ध नहीं है।"}
+                    },modifier=Modifier.fillMaxWidth(),enabled=toolPdf!=null){Text("PDF Reader में खोलें")}
+
                 } else if (screen == "ocr") {
                     Spacer(Modifier.height(12.dp))
                     Text("OCR Text Scanner", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
@@ -920,6 +966,24 @@ fun DigitalSaathiPublicApp() {
                     }, modifier = Modifier.fillMaxWidth(), enabled = photos.isNotEmpty() && !busy) {
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("फोटो Edit और Compress करें")
                     }
+
+                    OutlinedButton(onClick={
+                        val uri=photos.firstOrNull() ?: return@OutlinedButton
+                        try{
+                            val bmp=readBitmap(uri);val dest=File(context.cacheDir,"DigitalSaathi_PNG_${System.currentTimeMillis()}.png")
+                            FileOutputStream(dest).use{bmp.compress(Bitmap.CompressFormat.PNG,100,it)};bmp.recycle()
+                            output=publishFile(dest,"image/png");outputName="PNG Image";outputMime="image/png";message="PNG image सेव हो गई।"
+                        }catch(e:Exception){message="PNG conversion नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}"}
+                    },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("PNG में Convert करें")}
+                    OutlinedButton(onClick={
+                        val uri=photos.firstOrNull() ?: return@OutlinedButton
+                        try{
+                            val bmp=readBitmap(uri);val dest=File(context.cacheDir,"DigitalSaathi_WebP_${System.currentTimeMillis()}.webp")
+                            FileOutputStream(dest).use{if(android.os.Build.VERSION.SDK_INT>=30)bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY,85,it) else @Suppress("DEPRECATION") bmp.compress(Bitmap.CompressFormat.WEBP,85,it)}
+                            bmp.recycle();output=publishFile(dest,"image/webp");outputName="WebP Image";outputMime="image/webp";message="WebP image सेव हो गई।"
+                        }catch(e:Exception){message="WebP conversion नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}"}
+                    },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("WebP में Convert करें")}
+
                 } else if (screen == "aadhaar") {
                     Spacer(Modifier.height(12.dp))
                     Text("ID Photo – Front & Back", fontSize=21.sp, fontWeight=FontWeight.Bold, color=Ink)
