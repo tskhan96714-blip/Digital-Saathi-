@@ -25,6 +25,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -127,6 +130,8 @@ fun DigitalSaathiPublicApp() {
     var bgBusy by remember { mutableStateOf(false) }
     var bgChoice by remember { mutableStateOf("Transparent") }
     var signatureText by remember { mutableStateOf("") }
+    var signaturePoints by remember { mutableStateOf(listOf<Offset>()) }
+    var signatureCanvasWidth by remember { mutableFloatStateOf(1f) }
 
     fun keep(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -817,10 +822,43 @@ fun DigitalSaathiPublicApp() {
                 } else if (screen == "signature") {
                     Spacer(Modifier.height(12.dp))
                     Text("Signature Maker",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
-                    Text("नाम से signature-style PNG बनाएं। यह typed signature है, handwritten drawing नहीं।",color=Color.Gray,fontSize=13.sp)
-                    OutlinedTextField(value=signatureText,onValueChange={signatureText=it},label={Text("Signature में नाम")},modifier=Modifier.fillMaxWidth())
+                    Text("नीचे उंगली से अपना हस्ताक्षर बनाएं।",color=Color.Gray,fontSize=13.sp)
+                    androidx.compose.foundation.Canvas(
+                        modifier=Modifier.fillMaxWidth().height(230.dp).background(Color.White,RoundedCornerShape(12.dp))
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragStart={p->signaturePoints=signaturePoints+p},
+                                    onDrag={change,_->signaturePoints=signaturePoints+change.position;change.consume()},
+                                    onDragEnd={signaturePoints=signaturePoints+Offset(Float.NaN,Float.NaN)}
+                                )
+                            }
+                    ) {
+                        signatureCanvasWidth=size.width.coerceAtLeast(1f)
+                        var previous:Offset?=null
+                        signaturePoints.forEach { point ->
+                            if(point.x.isNaN() || point.y.isNaN()) previous=null
+                            else { previous?.let { drawLine(Color.Black,it,point,strokeWidth=5.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round) }; previous=point }
+                        }
+                    }
+                    OutlinedButton(onClick={signaturePoints=emptyList()},modifier=Modifier.fillMaxWidth()){Text("हस्ताक्षर मिटाएं")}
                     Spacer(Modifier.weight(1f))
-                    Button(onClick={ if(signatureText.isBlank()){message="पहले नाम लिखें";return@Button}; try { val bmp=Bitmap.createBitmap(1400,420,Bitmap.Config.ARGB_8888); val c=Canvas(bmp); c.drawColor(android.graphics.Color.TRANSPARENT); val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.BLACK;textSize=120f;typeface=android.graphics.Typeface.create("cursive",android.graphics.Typeface.ITALIC)}; c.drawText(signatureText.take(28),50f,250f,p); val f=File(context.cacheDir,"DigitalSaathi_Signature_"+System.currentTimeMillis()+".png"); FileOutputStream(f).use{bmp.compress(Bitmap.CompressFormat.PNG,100,it)}; bmp.recycle(); output=publishFile(f,"image/png");outputName="Signature PNG";outputMime="image/png";message="Signature PNG तैयार है।" } catch(e:Exception){message="Signature नहीं बनी: "+(e.localizedMessage ?: "त्रुटि")} },modifier=Modifier.fillMaxWidth(),enabled=signatureText.isNotBlank()){Text("Signature PNG बनाएं")}
+                    Button(onClick={
+                        if(signaturePoints.size<2){message="पहले बॉक्स में उंगली से हस्ताक्षर बनाएं";return@Button}
+                        try {
+                            val bmp=Bitmap.createBitmap(1400,460,Bitmap.Config.ARGB_8888)
+                            val c=Canvas(bmp);c.drawColor(android.graphics.Color.WHITE)
+                            val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.BLACK;style=Paint.Style.STROKE;strokeWidth=12f;strokeCap=Paint.Cap.ROUND;strokeJoin=Paint.Join.ROUND}
+                            val path=android.graphics.Path();var started=false
+                            signaturePoints.forEach { pt ->
+                                if(pt.x.isNaN()||pt.y.isNaN()) started=false
+                                else { val x=pt.x*1400f/signatureCanvasWidth; val y=pt.y*2f; if(!started){path.moveTo(x,y);started=true}else path.lineTo(x,y) }
+                            }
+                            c.drawPath(path,p)
+                            val f=File(context.cacheDir,"DigitalSaathi_Signature_"+System.currentTimeMillis()+".png")
+                            FileOutputStream(f).use{bmp.compress(Bitmap.CompressFormat.PNG,100,it)}
+                            bmp.recycle();output=publishFile(f,"image/png");outputName="Handwritten Signature PNG";outputMime="image/png";message="हस्तलिखित Signature PNG तैयार है।"
+                        }catch(e:Exception){message="Signature नहीं बनी: "+(e.localizedMessage ?: "त्रुटि")}
+                    },modifier=Modifier.fillMaxWidth(),enabled=signaturePoints.size>1){Text("Signature PNG बनाएं")}
                 } else if (screen == "barcode") {
                     Spacer(Modifier.height(12.dp))
                     Text("Barcode Generator", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
