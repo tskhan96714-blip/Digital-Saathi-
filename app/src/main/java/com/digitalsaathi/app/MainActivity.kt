@@ -76,6 +76,9 @@ import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Ink = Color(0xFF172B4D)
 private val Blue = Color(0xFF2367D1)
@@ -92,6 +95,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun DigitalSaathiPublicApp() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf("home") }
     var photos by remember { mutableStateOf(listOf<Uri>()) }
     var pdfs by remember { mutableStateOf(listOf<Uri>()) }
@@ -105,6 +109,10 @@ fun DigitalSaathiPublicApp() {
     var photoBrightness by remember { mutableFloatStateOf(0f) }
     var photoContrast by remember { mutableFloatStateOf(1f) }
     var photoTargetKb by remember { mutableStateOf("200") }
+    var photoCropRatio by remember { mutableStateOf("1:1") }
+    var photoResizeWidth by remember { mutableStateOf("1200") }
+    var photoResizeHeight by remember { mutableStateOf("1200") }
+    var photoKeepRatio by remember { mutableStateOf(true) }
     var aadhaarFront by remember { mutableStateOf<Uri?>(null) }
     var aadhaarBack by remember { mutableStateOf<Uri?>(null) }
     var enhance by remember { mutableStateOf(true) }
@@ -324,6 +332,8 @@ fun DigitalSaathiPublicApp() {
                         HomeToolItem("BG Color","रंग बदलें",Icons.Default.Palette,"background_studio",Color(0xFF0C9B78)),
                         HomeToolItem("Passport","Photo & print sheet",Icons.Default.Badge,"passport",Color(0xFF0C9B78)),
                         HomeToolItem("Photo Editor","Rotate, light, contrast",Icons.Default.Tune,"photo_tools",Color(0xFF0C9B78)),
+                        HomeToolItem("Crop Photo","1:1, 4:3, 16:9",Icons.Default.Crop,"photo_tools",Color(0xFF0C9B78)),
+                        HomeToolItem("Resize Photo","Custom pixel size",Icons.Default.AspectRatio,"photo_tools",Color(0xFF0C9B78)),
                         HomeToolItem("AI Enhance","फोटो सुधारें",Icons.Default.AutoAwesome,"photo_tools",Color(0xFF0C9B78)),
                         HomeToolItem("Photo Blur","फोटो blur करें",Icons.Default.BlurOn,"photo_tools",Color(0xFF0C9B78)),
                         HomeToolItem("Face Auto Crop","चेहरा पहचानकर crop",Icons.Default.Face,"photo_tools",Color(0xFF0C9B78)),
@@ -1148,6 +1158,21 @@ fun DigitalSaathiPublicApp() {
                         Text("Contrast: ${"%.1f".format(photoContrast)}")
                         Slider(value = photoContrast, onValueChange = { photoContrast = it }, valueRange = 0.5f..2f)
                         OutlinedTextField(value = photoTargetKb, onValueChange = { photoTargetKb = it.filter(Char::isDigit).take(5) }, label = { Text("Target KB (उदाहरण: 200)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        Text("Crop Ratio",color=Ink,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                        Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                            listOf("1:1","4:3","16:9","3:4","Original").forEach { ratio ->
+                                FilterChip(selected=photoCropRatio==ratio,onClick={photoCropRatio=ratio},label={Text(ratio)})
+                            }
+                        }
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value=photoResizeWidth,onValueChange={photoResizeWidth=it.filter(Char::isDigit).take(5)},label={Text("Width px")},modifier=Modifier.weight(1f),singleLine=true)
+                            OutlinedTextField(value=photoResizeHeight,onValueChange={photoResizeHeight=it.filter(Char::isDigit).take(5)},label={Text("Height px")},modifier=Modifier.weight(1f),singleLine=true)
+                        }
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Switch(checked=photoKeepRatio,onCheckedChange={photoKeepRatio=it})
+                            Spacer(Modifier.width(6.dp))
+                            Text("Maintain aspect ratio",color=Ink,fontSize=12.sp)
+                        }
                     }
                     Spacer(Modifier.weight(1f))
                     Button(onClick = {
@@ -1172,6 +1197,77 @@ fun DigitalSaathiPublicApp() {
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("फोटो Edit और Compress करें")
                     }
 
+                    OutlinedButton(onClick={
+                        val uri=photos.firstOrNull() ?: return@OutlinedButton
+                        if(busy)return@OutlinedButton
+                        busy=true
+                        scope.launch {
+                            try {
+                                val dest=withContext(Dispatchers.IO) {
+                                    val original=readBitmap(uri)
+                                    val maxSide=500f
+                                    val scale=minOf(1f,maxSide/maxOf(original.width,original.height))
+                                    val input=if(scale<1f) Bitmap.createScaledBitmap(original,(original.width*scale).toInt().coerceAtLeast(1),(original.height*scale).toInt().coerceAtLeast(1),true) else original
+                                    val enhanced=EsrganPhotoAI.upscale(context,input,2,true)
+                                    val file=File(context.cacheDir,"DigitalSaathi_AI_Enhanced_"+System.currentTimeMillis()+".jpg")
+                                    FileOutputStream(file).use{enhanced.compress(Bitmap.CompressFormat.JPEG,94,it)}
+                                    enhanced.recycle()
+                                    if(input!==original)input.recycle()
+                                    original.recycle()
+                                    file
+                                }
+                                output=publishFile(dest,"image/jpeg");outputName="AI Enhanced 2x Photo";outputMime="image/jpeg"
+                                message="AI से फोटो 2x upscale और enhance हो गई। पहली बार मॉडल डाउनलोड होने के लिए इंटरनेट जरूरी है।"
+                            } catch(e:Exception) {
+                                message="AI Enhance नहीं हुआ: "+(e.localizedMessage ?: "त्रुटि")
+                            } finally { busy=false }
+                        }
+                    },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("AI Enhance + 2x Upscale")}
+                    OutlinedButton(onClick={
+                        val uri=photos.firstOrNull() ?: return@OutlinedButton
+                        if(busy)return@OutlinedButton
+                        try {
+                            val original=readBitmap(uri)
+                            val ratio=when(photoCropRatio) {
+                                "4:3" -> 4f/3f
+                                "16:9" -> 16f/9f
+                                "3:4" -> 3f/4f
+                                "Original" -> original.width.toFloat()/original.height
+                                else -> 1f
+                            }
+                            val sourceRatio=original.width.toFloat()/original.height
+                            val cropW: Int
+                            val cropH: Int
+                            if(sourceRatio>ratio){cropH=original.height;cropW=(cropH*ratio).toInt().coerceIn(1,original.width)}
+                            else {cropW=original.width;cropH=(cropW/ratio).toInt().coerceIn(1,original.height)}
+                            val cropped=Bitmap.createBitmap(original,(original.width-cropW)/2,(original.height-cropH)/2,cropW,cropH)
+                            val file=File(context.cacheDir,"DigitalSaathi_Crop_"+System.currentTimeMillis()+".jpg")
+                            FileOutputStream(file).use{cropped.compress(Bitmap.CompressFormat.JPEG,95,it)}
+                            original.recycle();cropped.recycle()
+                            output=publishFile(file,"image/jpeg");outputName="Cropped Photo";outputMime="image/jpeg";message="फोटो "+photoCropRatio+" अनुपात में crop हो गई।"
+                        }catch(e:Exception){message="Photo crop नहीं हुआ: "+(e.localizedMessage ?: "त्रुटि")}
+                    },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("Crop Photo")}
+                    OutlinedButton(onClick={
+                        val uri=photos.firstOrNull() ?: return@OutlinedButton
+                        val targetW=photoResizeWidth.toIntOrNull()
+                        val targetH=photoResizeHeight.toIntOrNull()
+                        if(targetW==null||targetH==null||targetW !in 64..8000||targetH !in 64..8000){message="Width और Height 64 से 8000 px के बीच रखें";return@OutlinedButton}
+                        if(busy)return@OutlinedButton
+                        try {
+                            val original=readBitmap(uri)
+                            val w:Int
+                            val h:Int
+                            if(photoKeepRatio){
+                                val scale=minOf(targetW.toFloat()/original.width,targetH.toFloat()/original.height)
+                                w=(original.width*scale).toInt().coerceAtLeast(1);h=(original.height*scale).toInt().coerceAtLeast(1)
+                            }else{w=targetW;h=targetH}
+                            val resized=Bitmap.createScaledBitmap(original,w,h,true)
+                            val file=File(context.cacheDir,"DigitalSaathi_Resized_"+System.currentTimeMillis()+".jpg")
+                            FileOutputStream(file).use{resized.compress(Bitmap.CompressFormat.JPEG,94,it)}
+                            original.recycle();resized.recycle()
+                            output=publishFile(file,"image/jpeg");outputName="Resized Photo";outputMime="image/jpeg";message="फोटो "+w+"×"+h+" px में resize हो गई।"
+                        }catch(e:Exception){message="Resize नहीं हुआ: "+(e.localizedMessage ?: "त्रुटि")}
+                    },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("Resize Photo")}
                     OutlinedButton(onClick={
                         val uri=photos.firstOrNull() ?: return@OutlinedButton
                         try{
