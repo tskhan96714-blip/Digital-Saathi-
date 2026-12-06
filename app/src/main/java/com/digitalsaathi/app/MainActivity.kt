@@ -29,6 +29,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -289,37 +291,62 @@ fun DigitalSaathiPublicApp() {
         ) { pad ->
             Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp).then(if (screen == "home") Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
                 if (screen == "home") {
-                    Spacer(Modifier.height(14.dp))
-                    Card(colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(22.dp)) {
-                        Column(Modifier.padding(20.dp)) {
-                            Text("आपके दस्तावेज़, अब आसान", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(6.dp))
-                            Text("फोटो स्कैन करें, PDF बनाएं और फाइलें जोड़ें। बिना अकाउंट के इस्तेमाल करें।", color = Color.White.copy(alpha=.85f))
-                            Spacer(Modifier.height(8.dp))
-                            Text("ऑफलाइन • निजी फाइलें फोन में ही", color = Color(0xFFB9D8FF), fontSize = 12.sp)
+                    Spacer(Modifier.height(18.dp))
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(Color(0xFFEAF1FF),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center) {
+                            Icon(Icons.Default.Apps,null,tint=Blue,modifier=Modifier.size(25.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Hello! 👋",fontSize=24.sp,fontWeight=FontWeight.Bold,color=Ink)
+                            Text("Your documents, photos and tools in one place.",fontSize=12.sp,color=Color.Gray)
                         }
                     }
-                    Spacer(Modifier.height(18.dp))
-                    Text("आप क्या करना चाहते हैं?", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
-                    HomeAction("फोटो से PDF बनाएं", "एक साथ कई फोटो चुनें", Icons.Default.PhotoLibrary) { screen = "photos" }
-                    HomeAction("PDF मर्ज करें", "कई PDF को एक फाइल बनाएं", Icons.Default.MergeType) { screen = "merge" }
-                    HomeAction("ID Photo (Front + Back)", "ID की आगे और पीछे वाली फोटो एक पेज पर लगाएं", Icons.Default.CreditCard) { screen = "aadhaar" }
-                    HomeAction("PDF Tools", "PDF घुमाएं और फाइल का आकार घटाएं", Icons.Default.Tune) { screen = "pdf_tools" }
-                    HomeAction("Photo Studio", "फोटो Rotate, Enhance और KB में Compress करें", Icons.Default.Image) { screen = "photo_tools" }
-                    HomeAction("OCR Text Scanner", "फोटो से हिंदी / English टेक्स्ट निकालें", Icons.Default.TextFields) { screen = "ocr" }
-                    HomeAction("Passport Photo Maker", "पासपोर्ट साइज फोटो और 4×6 प्रिंट शीट", Icons.Default.Badge) { screen = "passport" }
-                    HomeAction("QR Code Generator", "Text, URL या Wi-Fi के लिए QR बनाएं", Icons.Default.QrCode) { screen = "qr" }
-                    HomeAction("Text to PDF", "लिखे हुए टेक्स्ट की PDF बनाएं", Icons.Default.Description) { screen = "text_pdf" }
-                    HomeAction("Camera Document Scanner", "Auto edge detection, crop और multi-page PDF", Icons.Default.DocumentScanner) { screen = "camera_scan" }
-                    HomeAction("AI Background Studio", "Background हटाएं या रंग बदलें", Icons.Default.AutoFixHigh) { screen = "background_studio" }
-                    HomeAction("Signature Maker", "नाम से signature PNG बनाएं", Icons.Default.Draw) { screen = "signature" }
-                    HomeAction("QR / Barcode Scanner", "फोटो से QR या Barcode पढ़ें", Icons.Default.QrCodeScanner) { screen = "code_scan" }
-                    HomeAction("Barcode Generator", "CODE 128 Barcode PNG बनाएं", Icons.Default.ViewWeek) { screen = "barcode" }
-                    HomeAction("Resume Maker", "अपना बेसिक Resume PDF बनाएं", Icons.Default.Description) { screen = "resume" }
-                    HomeAction("ID Card Maker", "नाम और विवरण से ID Card PDF बनाएं", Icons.Default.CreditCard) { screen = "id_card" }
-                    Spacer(Modifier.height(12.dp))
-                    Text("Digital Saathi Public Edition • 2.3", color = Color.Gray, fontSize = 11.sp)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Surface(color=Color(0xFFDDF5E5),shape=RoundedCornerShape(50)) { Text("● Offline Ready",Modifier.padding(horizontal=10.dp,vertical=5.dp),fontSize=11.sp,color=Color(0xFF187A43),fontWeight=FontWeight.SemiBold) }
+                        Surface(color=Color(0xFFE1EEFF),shape=RoundedCornerShape(50)) { Text("● Online AI",Modifier.padding(horizontal=10.dp,vertical=5.dp),fontSize=11.sp,color=Blue,fontWeight=FontWeight.SemiBold) }
+                    }
+                    Spacer(Modifier.height(22.dp))
+                    HomeSectionTitle("PDF Tools")
+                    HomeToolGrid(listOf(
+                        HomeToolItem("Merge PDF","कई PDF जोड़ें",Icons.Default.MergeType,"merge"),
+                        HomeToolItem("Split PDF","पेज अलग करें",Icons.Default.CallSplit,"pdf_tools"),
+                        HomeToolItem("Compress","PDF का आकार घटाएं",Icons.Default.Compress,"pdf_tools"),
+                        HomeToolItem("Image to PDF","फोटो से PDF",Icons.Default.PhotoLibrary,"photos"),
+                        HomeToolItem("PDF to JPG","पेज को फोटो बनाएं",Icons.Default.Image,"pdf_tools"),
+                        HomeToolItem("Edit Pages","Rotate, delete, reorder",Icons.Default.Edit,"pdf_tools")
+                    )) { screen=it; output=null }
+                    Spacer(Modifier.height(20.dp))
+                    HomeSectionTitle("Photo Studio",Color(0xFF0C9B78))
+                    HomeToolGrid(listOf(
+                        HomeToolItem("Remove BG","Background हटाएं",Icons.Default.AutoFixHigh,"background_studio",Color(0xFF0C9B78)),
+                        HomeToolItem("BG Color","रंग बदलें",Icons.Default.Palette,"background_studio",Color(0xFF0C9B78)),
+                        HomeToolItem("Passport","Photo & print sheet",Icons.Default.Badge,"passport",Color(0xFF0C9B78)),
+                        HomeToolItem("Photo Editor","Rotate, light, contrast",Icons.Default.Tune,"photo_tools",Color(0xFF0C9B78)),
+                        HomeToolItem("AI Enhance","फोटो सुधारें",Icons.Default.AutoAwesome,"photo_tools",Color(0xFF0C9B78)),
+                        HomeToolItem("Photo Blur","फोटो blur करें",Icons.Default.BlurOn,"photo_tools",Color(0xFF0C9B78)),
+                        HomeToolItem("Face Auto Crop","चेहरा पहचानकर crop",Icons.Default.Face,"photo_tools",Color(0xFF0C9B78)),
+                        HomeToolItem("HEIC to JPG","फॉर्मेट बदलें",Icons.Default.Transform,"photo_tools",Color(0xFF0C9B78)),
+                        HomeToolItem("Batch Photo","एक साथ कई फोटो",Icons.Default.Collections,"photo_tools",Color(0xFF0C9B78)),
+                        HomeToolItem("Signature Maker","हस्ताक्षर PNG",Icons.Default.Draw,"signature",Color(0xFF0C9B78))
+                    )) { screen=it; output=null }
+                    Spacer(Modifier.height(20.dp))
+                    HomeSectionTitle("Smart Tools")
+                    HomeToolGrid(listOf(
+                        HomeToolItem("OCR Scanner","Hindi / English text",Icons.Default.TextFields,"ocr"),
+                        HomeToolItem("Document Scanner","Auto crop, multi-page",Icons.Default.DocumentScanner,"camera_scan"),
+                        HomeToolItem("QR Generator","QR Code बनाएं",Icons.Default.QrCode,"qr"),
+                        HomeToolItem("QR Scanner","QR / Barcode पढ़ें",Icons.Default.QrCodeScanner,"code_scan"),
+                        HomeToolItem("Barcode Maker","CODE 128 बनाएं",Icons.Default.ViewWeek,"barcode"),
+                        HomeToolItem("Text to PDF","लिखे टेक्स्ट की PDF",Icons.Default.Description,"text_pdf"),
+                        HomeToolItem("ID Photo","Front + Back एक पेज",Icons.Default.CreditCard,"aadhaar"),
+                        HomeToolItem("Resume Maker","Resume PDF",Icons.Default.Badge,"resume"),
+                        HomeToolItem("ID Card Maker","ID Card PDF",Icons.Default.CreditCard,"id_card")
+                    )) { screen=it; output=null }
+                    Spacer(Modifier.height(18.dp))
+                    Text("Digital Saathi • Version 2.4 • Files stay on your device",Modifier.fillMaxWidth(),color=Color.Gray,fontSize=11.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(Modifier.height(16.dp))
                 } else if (screen == "photos") {
                     Spacer(Modifier.height(12.dp))
                     Text("फोटो से PDF", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
@@ -1277,19 +1304,54 @@ fun DigitalSaathiPublicApp() {
     }
 }
 
+
+private data class HomeToolItem(
+    val title: String,
+    val subtitle: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val screen: String,
+    val tint: Color = Blue
+)
+
 @Composable
-private fun HomeAction(title:String, subtitle:String, icon:androidx.compose.ui.graphics.vector.ImageVector, onClick:()->Unit) {
-    Card(Modifier.fillMaxWidth().padding(vertical=5.dp).clickable(onClick=onClick), colors=CardDefaults.cardColors(containerColor=Color.White), shape=RoundedCornerShape(16.dp)) {
-        Row(Modifier.padding(16.dp), verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).background(Color(0xFFEAF1FF),RoundedCornerShape(13.dp)), contentAlignment=Alignment.Center) {
-                Icon(icon,null,tint=Blue,modifier=Modifier.size(25.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title,color=Ink,fontWeight=FontWeight.Bold)
-                Text(subtitle,color=Color.Gray,fontSize=12.sp)
-            }
-            Icon(Icons.Default.ChevronRight,null,tint=Color.Gray)
+private fun HomeSectionTitle(title: String, tint: Color = Ink) {
+    Text(title, color=tint, fontSize=17.sp, fontWeight=FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HomeToolGrid(items: List<HomeToolItem>, onOpen: (String) -> Unit) {
+    FlowRow(
+        modifier=Modifier.fillMaxWidth(),
+        maxItemsInEachRow=3,
+        horizontalArrangement=Arrangement.spacedBy(8.dp),
+        verticalArrangement=Arrangement.spacedBy(8.dp)
+    ) {
+        items.forEach { item ->
+            HomeToolTile(item, Modifier.weight(1f), onOpen)
         }
     }
 }
+
+@Composable
+private fun HomeToolTile(item: HomeToolItem, modifier: Modifier = Modifier, onOpen: (String) -> Unit) {
+    Card(
+        modifier=modifier.heightIn(min=94.dp).clickable { onOpen(item.screen) },
+        colors=CardDefaults.cardColors(containerColor=Color.White),
+        shape=RoundedCornerShape(14.dp),
+        elevation=CardDefaults.cardElevation(defaultElevation=1.dp)
+    ) {
+        Column(
+            modifier=Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=12.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.Center
+        ) {
+            Icon(item.icon,contentDescription=item.title,tint=item.tint,modifier=Modifier.size(23.dp))
+            Spacer(Modifier.height(7.dp))
+            Text(item.title,color=Ink,fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            Text(item.subtitle,color=Color.Gray,fontSize=9.sp,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
