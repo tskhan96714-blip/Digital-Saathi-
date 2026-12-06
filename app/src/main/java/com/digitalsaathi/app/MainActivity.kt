@@ -54,6 +54,8 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.BinaryBitmap
@@ -123,6 +125,8 @@ fun DigitalSaathiPublicApp() {
     var idNumber by remember { mutableStateOf("") }
     var scannerBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var bgBusy by remember { mutableStateOf(false) }
+    var bgChoice by remember { mutableStateOf("Transparent") }
+    var signatureText by remember { mutableStateOf("") }
 
     fun keep(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -300,7 +304,8 @@ fun DigitalSaathiPublicApp() {
                     HomeAction("QR Code Generator", "Text, URL या Wi-Fi के लिए QR बनाएं", Icons.Default.QrCode) { screen = "qr" }
                     HomeAction("Text to PDF", "लिखे हुए टेक्स्ट की PDF बनाएं", Icons.Default.Description) { screen = "text_pdf" }
                     HomeAction("Camera Document Scanner", "Auto edge detection, crop और multi-page PDF", Icons.Default.DocumentScanner) { screen = "camera_scan" }
-                    HomeAction("AI Background Studio", "फोटो से व्यक्ति का background हटाएं", Icons.Default.AutoFixHigh) { screen = "background_studio" }
+                    HomeAction("AI Background Studio", "Background हटाएं या रंग बदलें", Icons.Default.AutoFixHigh) { screen = "background_studio" }
+                    HomeAction("Signature Maker", "नाम से signature PNG बनाएं", Icons.Default.Draw) { screen = "signature" }
                     HomeAction("QR / Barcode Scanner", "फोटो से QR या Barcode पढ़ें", Icons.Default.QrCodeScanner) { screen = "code_scan" }
                     HomeAction("Barcode Generator", "CODE 128 Barcode PNG बनाएं", Icons.Default.ViewWeek) { screen = "barcode" }
                     HomeAction("Resume Maker", "अपना बेसिक Resume PDF बनाएं", Icons.Default.Description) { screen = "resume" }
@@ -765,7 +770,8 @@ fun DigitalSaathiPublicApp() {
                 } else if (screen == "background_studio") {
                     Spacer(Modifier.height(12.dp))
                     Text("AI Background Studio",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
-                    Text("Selfie/person फोटो से background हटाकर transparent PNG बनाएं। AI segmentation फोन पर चलता है; पहली बार मॉडल डाउनलोड होने के लिए internet लग सकता है।",color=Color.Gray,fontSize=13.sp)
+                    Text("Selfie/person फोटो से background हटाएं या रंग बदलें। AI segmentation फोन पर चलता है; पहली बार मॉडल डाउनलोड होने के लिए internet लग सकता है।",color=Color.Gray,fontSize=13.sp)
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){ listOf("Transparent","White","Blue","Red","Green","Yellow","Pink","Black").forEach{v->FilterChip(selected=bgChoice==v,onClick={bgChoice=v},label={Text(v)})} }
                     Spacer(Modifier.height(10.dp))
                     Button(onClick={imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.AddPhotoAlternate,null);Spacer(Modifier.width(8.dp));Text(if(photos.isEmpty()) "फोटो चुनें" else "दूसरी फोटो चुनें")}
                     if(photos.isNotEmpty()) {
@@ -793,14 +799,14 @@ fun DigitalSaathiPublicApp() {
                                             val probability=mask.getFloat().coerceIn(0f,1f)
                                             val src=inputBitmap.getPixel(x,y)
                                             val alpha=((probability-0.12f)/0.76f).coerceIn(0f,1f)
-                                            pixels[y*w+x]=(src and 0x00FFFFFF) or ((alpha*255f).toInt() shl 24)
+                                            if(bgChoice=="Transparent") pixels[y*w+x]=(src and 0x00FFFFFF) or ((alpha*255f).toInt() shl 24) else { val bg=when(bgChoice){"White"->android.graphics.Color.WHITE;"Blue"->android.graphics.Color.rgb(35,100,210);"Red"->android.graphics.Color.RED;"Green"->android.graphics.Color.GREEN;"Yellow"->android.graphics.Color.YELLOW;"Pink"->android.graphics.Color.rgb(255,192,203);else->android.graphics.Color.BLACK}; val inv=1f-alpha; pixels[y*w+x]=android.graphics.Color.rgb((android.graphics.Color.red(src)*alpha+android.graphics.Color.red(bg)*inv).toInt(),(android.graphics.Color.green(src)*alpha+android.graphics.Color.green(bg)*inv).toInt(),(android.graphics.Color.blue(src)*alpha+android.graphics.Color.blue(bg)*inv).toInt()) }
                                         }
                                         val cutout=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
                                         cutout.setPixels(pixels,0,w,0,0,w,h)
                                         val dest=File(context.cacheDir,"DigitalSaathi_BG_Removed_${System.currentTimeMillis()}.png")
                                         FileOutputStream(dest).use{cutout.compress(Bitmap.CompressFormat.PNG,100,it)}
-                                        output=publishFile(dest,"image/png");outputName="Background Removed PNG";outputMime="image/png"
-                                        message="Background हट गया। Transparent PNG Downloads/DigitalSaathi में सेव है।"
+                                        output=publishFile(dest,"image/png");outputName="Background "+bgChoice+" PNG";outputMime="image/png"
+                                        message=if(bgChoice=="Transparent") "Transparent PNG सेव हो गई।" else "Background "+bgChoice+" रंग में बदल दिया गया।"
                                         cutout.recycle()
                                     }catch(e:Exception){message="Background process नहीं हुआ: ${e.localizedMessage ?: "त्रुटि"}"}
                                     finally{if(inputBitmap!==original)inputBitmap.recycle();original.recycle();bgBusy=false}
@@ -808,6 +814,13 @@ fun DigitalSaathiPublicApp() {
                                 .addOnFailureListener { e -> if(inputBitmap!==original)inputBitmap.recycle();original.recycle();bgBusy=false;message="AI model नहीं चला: ${e.localizedMessage ?: "त्रुटि"}" }
                         }catch(e:Exception){bgBusy=false;message="फोटो नहीं खुली: ${e.localizedMessage ?: "त्रुटि"}"}
                     },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!bgBusy){if(bgBusy) CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp) else Text("AI से Background हटाएं")}
+                } else if (screen == "signature") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Signature Maker",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
+                    Text("नाम से signature-style PNG बनाएं। यह typed signature है, handwritten drawing नहीं।",color=Color.Gray,fontSize=13.sp)
+                    OutlinedTextField(value=signatureText,onValueChange={signatureText=it},label={Text("Signature में नाम")},modifier=Modifier.fillMaxWidth())
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick={ if(signatureText.isBlank()){message="पहले नाम लिखें";return@Button}; try { val bmp=Bitmap.createBitmap(1400,420,Bitmap.Config.ARGB_8888); val c=Canvas(bmp); c.drawColor(android.graphics.Color.TRANSPARENT); val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.BLACK;textSize=120f;typeface=android.graphics.Typeface.create("cursive",android.graphics.Typeface.ITALIC)}; c.drawText(signatureText.take(28),50f,250f,p); val f=File(context.cacheDir,"DigitalSaathi_Signature_"+System.currentTimeMillis()+".png"); FileOutputStream(f).use{bmp.compress(Bitmap.CompressFormat.PNG,100,it)}; bmp.recycle(); output=publishFile(f,"image/png");outputName="Signature PNG";outputMime="image/png";message="Signature PNG तैयार है।" } catch(e:Exception){message="Signature नहीं बनी: "+(e.localizedMessage ?: "त्रुटि")} },modifier=Modifier.fillMaxWidth(),enabled=signatureText.isNotBlank()){Text("Signature PNG बनाएं")}
                 } else if (screen == "barcode") {
                     Spacer(Modifier.height(12.dp))
                     Text("Barcode Generator", fontSize=22.sp, fontWeight=FontWeight.Bold, color=Ink)
