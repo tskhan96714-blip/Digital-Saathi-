@@ -12,12 +12,13 @@
 - ID front/back images placed side-by-side on one landscape A4-size PDF page.
 - PDF engine helpers: split/extract pages, rearrange pages, rotate pages, delete pages, crop page view, watermark, page numbers, password protection, unlock after correct password, and rasterized image-PDF compression.
 - Photo processing helpers: rotate, resize, brightness/contrast, JPEG export, and best-effort target-byte JPEG compression.
+- OCR Text Scanner screen: extracts Hindi (Devanagari) or English (Latin) text from a selected image using bundled on-device ML Kit recognizers; recognized text can be edited and shared. OCR does not yet create a searchable PDF.
 
 ## Important feature status
 
 The repository is under active development. The current APK is **not yet the complete all-in-one app requested**.
 
-Not yet integrated as complete user-facing workflows: camera document scanner with auto-edge detection/perspective correction, searchable OCR PDF, PDF reader UI, PDF-to-JPG export, passport-photo sheet maker and custom sizes, AI background removal/replacement/blur, complete color/background studio, batch image format conversion, QR/barcode screens, signature maker, resume maker, text-to-PDF, ID card designer, language selector, full dark theme, and release signing.
+Not yet integrated as complete user-facing workflows: in-app CameraX document scanner with auto-edge detection/perspective correction, searchable OCR PDF, PDF reader UI, PDF-to-JPG export, passport-photo sheet maker and custom sizes, AI background removal/replacement/blur, complete color/background studio, batch image format conversion, QR/barcode screens, signature maker, resume maker, text-to-PDF, ID card designer, language selector, full dark theme, and release signing.
 
 Some PDF engine helpers are implemented but do not yet have dedicated screens in the app. PDF compression rasterizes pages; text selection/search and vector quality are lost. Image compression is best-effort: a requested exact KB target cannot be guaranteed for every source image.
 

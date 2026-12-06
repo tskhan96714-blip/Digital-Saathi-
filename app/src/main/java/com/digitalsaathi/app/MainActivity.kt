@@ -42,6 +42,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
@@ -80,6 +84,8 @@ fun DigitalSaathiPublicApp() {
     var aadhaarFront by remember { mutableStateOf<Uri?>(null) }
     var aadhaarBack by remember { mutableStateOf<Uri?>(null) }
     var enhance by remember { mutableStateOf(true) }
+    var ocrText by remember { mutableStateOf("") }
+    var ocrLanguage by remember { mutableStateOf("Hindi") }
 
     fun keep(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -220,6 +226,7 @@ fun DigitalSaathiPublicApp() {
                     HomeAction("ID Photo (Front + Back)", "ID की आगे और पीछे वाली फोटो एक पेज पर लगाएं", Icons.Default.CreditCard) { screen = "aadhaar" }
                     HomeAction("PDF Tools", "PDF घुमाएं और फाइल का आकार घटाएं", Icons.Default.Tune) { screen = "pdf_tools" }
                     HomeAction("Photo Studio", "फोटो Rotate, Enhance और KB में Compress करें", Icons.Default.Image) { screen = "photo_tools" }
+                    HomeAction("OCR Text Scanner", "फोटो से हिंदी / English टेक्स्ट निकालें", Icons.Default.TextFields) { screen = "ocr" }
                     Spacer(Modifier.height(12.dp))
                     Text("Digital Saathi Public Edition • 2.0", color = Color.Gray, fontSize = 11.sp)
                 } else if (screen == "photos") {
@@ -357,6 +364,63 @@ fun DigitalSaathiPublicApp() {
                         } catch (e: Exception) { message = "PDF compress नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}" }
                         finally { busy = false }
                     }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && !busy) { Text("PDF का आकार घटाएं") }
+                } else if (screen == "ocr") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("OCR Text Scanner", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("फोटो से टेक्स्ट फोन पर ही पहचानें। चुनी गई भाषा का bundled model offline काम करता है।", color = Color.Gray, fontSize = 13.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = ocrLanguage == "Hindi", onClick = { ocrLanguage = "Hindi" }, label = { Text("हिंदी") })
+                        FilterChip(selected = ocrLanguage == "English", onClick = { ocrLanguage = "English" }, label = { Text("English") })
+                    }
+                    Button(onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text(if (photos.isEmpty()) "टेक्स्ट वाली फोटो चुनें" else "दूसरी फोटो चुनें")
+                    }
+                    if (photos.isNotEmpty()) {
+                        val preview = remember(photos.first()) { try { readBitmap(photos.first()) } catch (_: Exception) { null } }
+                        if (preview != null) Image(preview.asImageBitmap(), null, Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
+                    }
+                    Button(onClick = {
+                        val uri = photos.firstOrNull()
+                        if (uri == null || busy) { message = "पहले टेक्स्ट वाली फोटो चुनें"; return@Button }
+                        busy = true
+                        ocrText = ""
+                        try {
+                            val bitmap = readBitmap(uri)
+                            val recognizer = if (ocrLanguage == "Hindi") {
+                                TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
+                            } else {
+                                TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                            }
+                            recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                                .addOnSuccessListener { result ->
+                                    ocrText = result.text
+                                    message = if (result.text.isBlank()) "इस फोटो में पढ़ने योग्य टेक्स्ट नहीं मिला।" else "टेक्स्ट पहचान लिया गया।"
+                                    bitmap.recycle()
+                                    recognizer.close()
+                                    busy = false
+                                }
+                                .addOnFailureListener { error ->
+                                    message = "OCR नहीं हो पाया: ${error.localizedMessage ?: "त्रुटि"}"
+                                    bitmap.recycle()
+                                    recognizer.close()
+                                    busy = false
+                                }
+                        } catch (e: Exception) {
+                            message = "फोटो नहीं पढ़ी गई: ${e.localizedMessage ?: "त्रुटि"}"
+                            busy = false
+                        }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = photos.isNotEmpty() && !busy) {
+                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Default.DocumentScanner, null)
+                        Spacer(Modifier.width(8.dp)); Text(if (busy) "टेक्स्ट पढ़ा जा रहा है…" else "फोटो से टेक्स्ट निकालें")
+                    }
+                    if (ocrText.isNotBlank()) {
+                        OutlinedTextField(value = ocrText, onValueChange = { ocrText = it }, label = { Text("पहचाना गया टेक्स्ट (बदल सकते हैं)") }, modifier = Modifier.fillMaxWidth().weight(1f))
+                        Button(onClick = {
+                            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, ocrText) }
+                            context.startActivity(Intent.createChooser(send, "टेक्स्ट शेयर करें"))
+                        }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("टेक्स्ट शेयर करें") }
+                    } else Spacer(Modifier.weight(1f))
                 } else if (screen == "photo_tools") {
                     Spacer(Modifier.height(12.dp))
                     Text("Photo Studio", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
