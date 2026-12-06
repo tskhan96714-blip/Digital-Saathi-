@@ -89,6 +89,8 @@ fun DigitalSaathiPublicApp() {
     var passportWidth by remember { mutableStateOf("35") }
     var passportHeight by remember { mutableStateOf("45") }
     var passportCopies by remember { mutableStateOf("6") }
+    var pdfPages by remember { mutableStateOf("1") }
+    var watermarkText by remember { mutableStateOf("Digital Saathi") }
 
     fun keep(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -354,6 +356,97 @@ fun DigitalSaathiPublicApp() {
                         } catch (e: Exception) { message = "PDF नहीं घूमी: ${e.localizedMessage ?: "त्रुटि"}" }
                         finally { busy = false }
                     }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && !busy) { Text("PDF को 90° घुमाएं") }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = pdfPages, onValueChange = { pdfPages = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '-' } }, label = { Text("पेज नंबर (उदा. 1,3-5)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Button(onClick = {
+                        val uri = toolPdf ?: return@Button
+                        if (busy) return@Button
+                        busy = true
+                        try {
+                            val source = AdvancedPdfTools.load(context, uri)
+                            val indexes = mutableListOf<Int>()
+                            pdfPages.split(',').forEach { token ->
+                                val bits = token.trim().split('-')
+                                val a = bits[0].toIntOrNull() ?: error("पेज नंबर गलत है")
+                                val b = if (bits.size > 1) bits[1].toIntOrNull() ?: error("पेज रेंज गलत है") else a
+                                require(a >= 1 && b >= a && b <= source.numberOfPages) { "पेज सीमा 1 से ${source.numberOfPages} तक है" }
+                                (a..b).forEach { indexes.add(it - 1) }
+                            }
+                            val dest = File(context.cacheDir, "DigitalSaathi_Split_${System.currentTimeMillis()}.pdf")
+                            AdvancedPdfTools.split(source, indexes.distinct(), dest)
+                            source.close()
+                            output = publishFile(dest, "application/pdf")
+                            outputName = "PDF के चुने हुए पेज"
+                            message = "${indexes.distinct().size} पेज की अलग PDF तैयार है।"
+                        } catch (e: Exception) { message = "Split नहीं हुआ: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy = false }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && !busy) { Text("चुने हुए पेज अलग PDF बनाएं") }
+                    OutlinedTextField(value = watermarkText, onValueChange = { watermarkText = it.take(50) }, label = { Text("Watermark टेक्स्ट") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Button(onClick = {
+                        val uri = toolPdf ?: return@Button
+                        if (busy) return@Button
+                        busy = true
+                        try {
+                            val source = AdvancedPdfTools.load(context, uri)
+                            val dest = File(context.cacheDir, "DigitalSaathi_Watermark_${System.currentTimeMillis()}.pdf")
+                            AdvancedPdfTools.addWatermark(source, watermarkText, dest)
+                            source.close()
+                            output = publishFile(dest, "application/pdf")
+                            outputName = "Watermark PDF"
+                            message = "Watermark सभी पेज पर जोड़ा गया।"
+                        } catch (e: Exception) { message = "Watermark नहीं लगा: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy = false }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && watermarkText.isNotBlank() && !busy) { Text("Watermark लगाएं") }
+                    Button(onClick = {
+                        val uri = toolPdf ?: return@Button
+                        if (busy) return@Button
+                        busy = true
+                        try {
+                            val source = AdvancedPdfTools.load(context, uri)
+                            val dest = File(context.cacheDir, "DigitalSaathi_PageNumbers_${System.currentTimeMillis()}.pdf")
+                            AdvancedPdfTools.addPageNumbers(source, dest)
+                            source.close()
+                            output = publishFile(dest, "application/pdf")
+                            outputName = "Page Number PDF"
+                            message = "सभी पेज पर नंबर लगाए गए।"
+                        } catch (e: Exception) { message = "Page number नहीं लगे: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy = false }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && !busy) { Text("PDF में Page Number लगाएं") }
+                    Button(onClick = {
+                        val uri = toolPdf ?: return@Button
+                        if (busy) return@Button
+                        busy = true
+                        try {
+                            val source = File(context.cacheDir, "DigitalSaathi_PdfToImage_${System.currentTimeMillis()}.pdf")
+                            context.contentResolver.openInputStream(uri).use { input -> FileOutputStream(source).use { out -> (input ?: error("PDF नहीं खुली")).copyTo(out) } }
+                            val pfd = android.os.ParcelFileDescriptor.open(source, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                            val renderer = android.graphics.pdf.PdfRenderer(pfd)
+                            val dir = File(context.cacheDir, "pdf_pages_${System.currentTimeMillis()}").apply { mkdirs() }
+                            for (i in 0 until renderer.pageCount) {
+                                renderer.openPage(i).use { page ->
+                                    val scale = minOf(1800f / page.width, 2400f / page.height).coerceAtMost(2f)
+                                    val bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                                    page.render(bitmap, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    FileOutputStream(File(dir, "page_${i+1}.jpg")).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                                    bitmap.recycle()
+                                }
+                            }
+                            renderer.close(); pfd.close()
+                            val zip = File(context.cacheDir, "DigitalSaathi_PDF_Images_${System.currentTimeMillis()}.zip")
+                            java.util.zip.ZipOutputStream(FileOutputStream(zip)).use { zos ->
+                                dir.listFiles()?.forEach { file ->
+                                    zos.putNextEntry(java.util.zip.ZipEntry(file.name))
+                                    file.inputStream().use { it.copyTo(zos) }
+                                    zos.closeEntry()
+                                }
+                            }
+                            output = publishFile(zip, "application/zip")
+                            outputName = "PDF Pages JPG ZIP"
+                            outputMime = "application/zip"
+                            message = "PDF के सभी पेज JPG में बदलकर ZIP में सेव हुए।"
+                        } catch (e: Exception) { message = "PDF to JPG नहीं हुआ: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy = false }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = toolPdf != null && !busy) { Text("PDF के पेज JPG में बदलें (ZIP)") }
                     Spacer(Modifier.height(8.dp))
                     Button(onClick = {
                         val uri = toolPdf ?: return@Button
