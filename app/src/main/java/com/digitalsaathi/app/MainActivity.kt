@@ -46,6 +46,8 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
@@ -92,6 +94,8 @@ fun DigitalSaathiPublicApp() {
     var pdfPages by remember { mutableStateOf("1") }
     var watermarkText by remember { mutableStateOf("Digital Saathi") }
     var pdfPassword by remember { mutableStateOf("") }
+    var qrContent by remember { mutableStateOf("") }
+    var utilityText by remember { mutableStateOf("") }
 
     fun keep(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -234,6 +238,8 @@ fun DigitalSaathiPublicApp() {
                     HomeAction("Photo Studio", "फोटो Rotate, Enhance और KB में Compress करें", Icons.Default.Image) { screen = "photo_tools" }
                     HomeAction("OCR Text Scanner", "फोटो से हिंदी / English टेक्स्ट निकालें", Icons.Default.TextFields) { screen = "ocr" }
                     HomeAction("Passport Photo Maker", "पासपोर्ट साइज फोटो और 4×6 प्रिंट शीट", Icons.Default.Badge) { screen = "passport" }
+                    HomeAction("QR Code Generator", "Text, URL या Wi-Fi के लिए QR बनाएं", Icons.Default.QrCode) { screen = "qr" }
+                    HomeAction("Text to PDF", "लिखे हुए टेक्स्ट की PDF बनाएं", Icons.Default.Description) { screen = "text_pdf" }
                     Spacer(Modifier.height(12.dp))
                     Text("Digital Saathi Public Edition • 2.0", color = Color.Gray, fontSize = 11.sp)
                 } else if (screen == "photos") {
@@ -557,6 +563,61 @@ fun DigitalSaathiPublicApp() {
                             context.startActivity(Intent.createChooser(send, "टेक्स्ट शेयर करें"))
                         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("टेक्स्ट शेयर करें") }
                     } else Spacer(Modifier.weight(1f))
+                } else if (screen == "qr") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("QR Code Generator", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("कोई URL, टेक्स्ट या संपर्क जानकारी डालकर QR इमेज बनाएं।", color = Color.Gray, fontSize = 13.sp)
+                    OutlinedTextField(value = qrContent, onValueChange = { qrContent = it }, label = { Text("Text या URL") }, modifier = Modifier.fillMaxWidth().weight(1f))
+                    Button(onClick = {
+                        if (qrContent.isBlank() || busy) { message = "QR में बदलने के लिए टेक्स्ट लिखें"; return@Button }
+                        busy = true
+                        try {
+                            val matrix = QRCodeWriter().encode(qrContent, BarcodeFormat.QR_CODE, 900, 900)
+                            val bitmap = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888)
+                            for (y in 0 until 900) for (x in 0 until 900) bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                            val file = File(context.cacheDir, "DigitalSaathi_QR_${System.currentTimeMillis()}.png")
+                            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                            bitmap.recycle()
+                            output = publishFile(file, "image/png")
+                            outputName = "QR Code PNG"
+                            outputMime = "image/png"
+                            message = "QR Code तैयार है।"
+                        } catch (e: Exception) { message = "QR नहीं बना: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy = false }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = qrContent.isNotBlank() && !busy) { Text("QR Code बनाएं") }
+                } else if (screen == "text_pdf") {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Text to PDF", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    OutlinedTextField(value = utilityText, onValueChange = { utilityText = it }, label = { Text("अपना टेक्स्ट लिखें") }, modifier = Modifier.fillMaxWidth().weight(1f))
+                    Button(onClick = {
+                        if (utilityText.isBlank() || busy) { message = "पहले टेक्स्ट लिखें"; return@Button }
+                        busy = true
+                        try {
+                            val doc = PdfDocument()
+                            val lines = utilityText.split("\\n")
+                            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 12f }
+                            var pageNo = 1
+                            var page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNo).create())
+                            var y = 42f
+                            lines.forEach { line ->
+                                var remaining = line
+                                while (remaining.isNotEmpty()) {
+                                    if (y > 800f) { doc.finishPage(page); pageNo++; page = doc.startPage(PdfDocument.PageInfo.Builder(595,842,pageNo).create()); y=42f }
+                                    var cut = remaining.length
+                                    while (cut > 1 && paint.measureText(remaining.substring(0,cut)) > 520f) cut--
+                                    page.canvas.drawText(remaining.substring(0,cut), 38f, y, paint)
+                                    remaining = remaining.substring(cut)
+                                    y += 18f
+                                }
+                                y += 5f
+                            }
+                            doc.finishPage(page)
+                            output = savePdf(doc, "DigitalSaathi_Text_${System.currentTimeMillis()}.pdf")
+                            outputName = "Text PDF"
+                            message = "टेक्स्ट PDF तैयार है।"
+                        } catch (e: Exception) { message = "PDF नहीं बनी: ${e.localizedMessage ?: "त्रुटि"}" }
+                        finally { busy = false }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = utilityText.isNotBlank() && !busy) { Text("PDF बनाएं") }
                 } else if (screen == "passport") {
                     Spacer(Modifier.height(12.dp))
                     Text("Passport Photo Maker", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
