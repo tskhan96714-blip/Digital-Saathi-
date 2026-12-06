@@ -971,6 +971,84 @@ fun DigitalSaathiPublicApp() {
                     Text("फोटो चुनें और आकार/कॉपी सेट करें। यह फोटो को अनुपात के अनुसार crop करता है; AI background removal नहीं करता।", color = Color.Gray, fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("फोटो चुनें") }
+
+                    OutlinedButton(
+                        onClick = {
+                            val uri = photos.firstOrNull()
+                            val widthMm = passportWidth.toIntOrNull()
+                            val heightMm = passportHeight.toIntOrNull()
+                            if (uri == null || widthMm == null || heightMm == null || widthMm <= 0 || heightMm <= 0 || busy) {
+                                message = "पहले फोटो और सही पासपोर्ट आकार चुनें"
+                                return@OutlinedButton
+                            }
+                            busy = true
+                            try {
+                                val bitmap = readBitmap(uri)
+                                val options = FaceDetectorOptions.Builder()
+                                    .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                                    .build()
+                                val detector = FaceDetection.getClient(options)
+                                detector.process(InputImage.fromBitmap(bitmap, 0))
+                                    .addOnSuccessListener { faces ->
+                                        try {
+                                            val face = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
+                                            if (face == null) {
+                                                message = "चेहरा नहीं मिला। कृपया साफ सामने से ली गई फोटो चुनें।"
+                                            } else {
+                                                val ratio = widthMm.toFloat() / heightMm.toFloat()
+                                                val bounds = face.boundingBox
+                                                var cropHeight = (bounds.height() * 2.65f).toInt().coerceAtLeast(1)
+                                                var cropWidth = (cropHeight * ratio).toInt().coerceAtLeast(1)
+                                                if (cropWidth > bitmap.width) {
+                                                    cropWidth = bitmap.width
+                                                    cropHeight = (cropWidth / ratio).toInt().coerceAtLeast(1)
+                                                }
+                                                if (cropHeight > bitmap.height) {
+                                                    cropHeight = bitmap.height
+                                                    cropWidth = (cropHeight * ratio).toInt().coerceAtLeast(1)
+                                                }
+                                                cropWidth = cropWidth.coerceAtMost(bitmap.width)
+                                                cropHeight = cropHeight.coerceAtMost(bitmap.height)
+                                                val centerX = bounds.centerX()
+                                                val centerY = (bounds.centerY() + bounds.height() * 0.12f).toInt()
+                                                val left = (centerX - cropWidth / 2).coerceIn(0, bitmap.width - cropWidth)
+                                                val top = (centerY - cropHeight / 2).coerceIn(0, bitmap.height - cropHeight)
+                                                val positioned = Bitmap.createBitmap(bitmap, left, top, cropWidth, cropHeight)
+                                                val file = File(context.cacheDir, "DigitalSaathi_Passport_FacePositioned_" + System.currentTimeMillis() + ".jpg")
+                                                FileOutputStream(file).use { positioned.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                                                positioned.recycle()
+                                                val saved = publishFile(file, "image/jpeg")
+                                                photos = listOf(saved)
+                                                output = saved
+                                                outputName = "Passport Face Positioned Photo"
+                                                outputMime = "image/jpeg"
+                                                message = "चेहरा पासपोर्ट फ्रेम में सही जगह सेट कर दिया गया। अब 4×6 प्रिंट शीट बनाएं।"
+                                            }
+                                        } catch (e: Exception) {
+                                            message = "Face positioning नहीं हो पाई: " + (e.localizedMessage ?: "त्रुटि")
+                                        } finally {
+                                            bitmap.recycle()
+                                            detector.close()
+                                            busy = false
+                                        }
+                                    }
+                                    .addOnFailureListener { e ->
+                                        bitmap.recycle()
+                                        detector.close()
+                                        busy = false
+                                        message = "Face detection नहीं चला: " + (e.localizedMessage ?: "त्रुटि")
+                                    }
+                            } catch (e: Exception) {
+                                busy = false
+                                message = "फोटो नहीं खुली: " + (e.localizedMessage ?: "त्रुटि")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = photos.isNotEmpty() && !busy
+                    ) {
+                        Text(if (busy) "चेहरा सेट हो रहा है…" else "AI से Passport में Face Position करें")
+                    }
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = passportWidth, onValueChange = { passportWidth = it.filter(Char::isDigit).take(3) }, label = { Text("चौड़ाई mm") }, modifier = Modifier.weight(1f), singleLine = true)
                         OutlinedTextField(value = passportHeight, onValueChange = { passportHeight = it.filter(Char::isDigit).take(3) }, label = { Text("ऊंचाई mm") }, modifier = Modifier.weight(1f), singleLine = true)
