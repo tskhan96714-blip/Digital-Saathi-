@@ -1186,6 +1186,44 @@ fun DigitalSaathiPublicApp() {
                             output=publishFile(zip,"application/zip");outputName="Batch JPG ZIP";outputMime="application/zip";message=photos.size.toString()+" फोटो JPG में बदलकर ZIP में सेव हुईं।"
                         }catch(e:Exception){message="Batch conversion नहीं हुई: "+(e.localizedMessage ?: "त्रुटि")}
                     },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("सभी चुनी फोटो JPG में Convert करें (ZIP)")}
+
+                    OutlinedButton(onClick={
+                        if(photos.isEmpty()||busy){message="पहले फोटो चुनें";return@OutlinedButton}
+                        busy=true
+                        try {
+                            val zip=File(context.cacheDir,"DigitalSaathi_Batch_PNG_"+System.currentTimeMillis()+".zip")
+                            java.util.zip.ZipOutputStream(FileOutputStream(zip)).use{zos->
+                                photos.forEachIndexed{index,uri->
+                                    val bmp=readBitmap(uri)
+                                    zos.putNextEntry(java.util.zip.ZipEntry("image_"+(index+1)+".png"))
+                                    val stream=java.io.ByteArrayOutputStream()
+                                    bmp.compress(Bitmap.CompressFormat.PNG,100,stream)
+                                    zos.write(stream.toByteArray());zos.closeEntry();bmp.recycle()
+                                }
+                            }
+                            output=publishFile(zip,"application/zip");outputName="Batch PNG ZIP";outputMime="application/zip";message=photos.size.toString()+" फोटो PNG में बदलकर ZIP में सेव हुईं।"
+                        }catch(e:Exception){message="Batch PNG conversion नहीं हुई: "+(e.localizedMessage ?: "त्रुटि")}
+                        finally{busy=false}
+                    },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("सभी चुनी फोटो PNG में Convert करें (ZIP)")}
+                    OutlinedButton(onClick={
+                        if(photos.isEmpty()||busy){message="पहले फोटो चुनें";return@OutlinedButton}
+                        busy=true
+                        try {
+                            val zip=File(context.cacheDir,"DigitalSaathi_Batch_WebP_"+System.currentTimeMillis()+".zip")
+                            java.util.zip.ZipOutputStream(FileOutputStream(zip)).use{zos->
+                                photos.forEachIndexed{index,uri->
+                                    val bmp=readBitmap(uri)
+                                    zos.putNextEntry(java.util.zip.ZipEntry("image_"+(index+1)+".webp"))
+                                    val stream=java.io.ByteArrayOutputStream()
+                                    val format=if(Build.VERSION.SDK_INT>=30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+                                    bmp.compress(format,88,stream)
+                                    zos.write(stream.toByteArray());zos.closeEntry();bmp.recycle()
+                                }
+                            }
+                            output=publishFile(zip,"application/zip");outputName="Batch WebP ZIP";outputMime="application/zip";message=photos.size.toString()+" फोटो WebP में बदलकर ZIP में सेव हुईं।"
+                        }catch(e:Exception){message="Batch WebP conversion नहीं हुई: "+(e.localizedMessage ?: "त्रुटि")}
+                        finally{busy=false}
+                    },modifier=Modifier.fillMaxWidth(),enabled=photos.isNotEmpty()&&!busy){Text("सभी चुनी फोटो WebP में Convert करें (ZIP)")}
                     OutlinedButton(onClick={
                         val uri=photos.firstOrNull() ?: return@OutlinedButton
                         try { val bmp=if(Build.VERSION.SDK_INT>=28) android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver,uri)) else readBitmap(uri); val f=File(context.cacheDir,"DigitalSaathi_HEIC_to_JPG_"+System.currentTimeMillis()+".jpg"); FileOutputStream(f).use{bmp.compress(Bitmap.CompressFormat.JPEG,92,it)};bmp.recycle();output=publishFile(f,"image/jpeg");outputName="HEIC to JPG";outputMime="image/jpeg";message="यदि फोन का decoder HEIC/HEIF support करता है तो JPG बन गई।" } catch(e:Exception){message="HEIC/HEIF decode नहीं हुई: "+(e.localizedMessage ?: "त्रुटि")}
