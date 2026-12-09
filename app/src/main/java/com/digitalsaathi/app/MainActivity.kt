@@ -1191,6 +1191,12 @@ fun DigitalSaathiPublicApp() {
                     Spacer(Modifier.height(12.dp))
                     Text("Photo Studio", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text("फोटो फोन पर ही edit और compress करें।", color = Color.Gray, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { screen = "background_studio"; output = null }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.AutoFixHigh, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("AI Background Remover")
+                    }
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text(if (photos.isEmpty()) "फोटो चुनें" else "दूसरी फोटो चुनें")
