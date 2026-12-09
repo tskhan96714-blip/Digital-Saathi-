@@ -1,21 +1,14 @@
-# Digital Saathi Tools (Web)
+# Digital Saathi Tools
 
-This is a separate web product inside the existing Android repository. It does not modify the Android app.
+Static GitHub Pages frontend. Browser tools process files locally where possible.
 
-## Current stage
-- Static frontend intended for GitHub Pages.
-- Browser-side PDF tools are implemented where the browser can safely process files.
-- Server-dependent tools are shown as planned/integration-required until a real backend is deployed and tested.
-- No API keys or uploaded documents are stored by this static site.
+## Browser tools
+Merge, Split, Extract, Remove Pages, Reorder, Reverse, Duplicate Pages, Add Blank Page, Rotate, JPG/PNG to PDF, PDF to JPG ZIP, lossy raster compression, Watermark, Page Numbers, Crop, Metadata, selectable-text extraction, Hindi/English OCR (Tesseract.js), text-based DOCX export, and extractive quick summary.
 
-## Deploy frontend for free
-1. In GitHub open Settings → Pages.
-2. Under Build and deployment choose GitHub Actions.
-3. The workflow at .github/workflows/digital-saathi-tools-pages.yml deploys only this folder.
-4. The public URL appears in Settings → Pages after the first successful workflow.
-
-## Important limitations
-GitHub Pages serves static files only. It cannot run LibreOffice, Tesseract, OCRmyPDF, QPDF, or AI models on the server. Office conversion, OCR of PDFs, repair, password operations, redaction, and AI features need a separate processing backend. Do not enter secrets into this frontend.
-
-## Next backend stage
-Use a separately hosted container service with LibreOffice, Tesseract (Hindi + English), OCRmyPDF, qpdf, and a Python API. A zero-cost always-on server is not guaranteed; free compute is usually limited or sleeps.
+## Important limits
+- OCR downloads Tesseract and Hindi/English language data from public CDNs; first run needs internet and may be slow.
+- PDF to Word creates a simple text-based DOCX; it does not preserve complex layout, tables, or images.
+- Compress PDF rasterizes pages and is lossy; output may occasionally be larger.
+- PDF to Excel, Office to PDF, password encryption/decryption, robust repair, secure redaction, visual comparison, AI summary and translation require a trusted backend or external API. They remain disabled until integrated and tested.
+- GitHub Pages is static hosting; it cannot run LibreOffice, QPDF, OCRmyPDF or server-side AI.
+- Do not upload sensitive documents to third-party OCR services. This frontend does not upload the selected file to our own server.
