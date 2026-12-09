@@ -768,7 +768,7 @@ fun DigitalSaathiPublicApp() {
                                 }
                                 doc.finishPage(page)
                                 output=savePdf(doc,"DigitalSaathi_OCR_Text_"+System.currentTimeMillis()+".pdf")
-                                outputName="OCR Text PDF";outputMime="application/pdf";message="पहचाने गए टेक्स्ट की searchable PDF तैयार है।"
+                                outputName="OCR Text PDF";outputMime="application/pdf";message="OCR टेक्स्ट की PDF तैयार है। नोट: यह संस्करण selectable/searchable text की गारंटी नहीं देता।"
                             } catch(e:Exception){message="OCR PDF नहीं बनी: "+(e.localizedMessage ?: "त्रुटि")}
                         },modifier=Modifier.fillMaxWidth(),enabled=ocrText.isNotBlank()){Text("OCR टेक्स्ट की PDF बनाएं")}
                     } else Spacer(Modifier.weight(1f))
@@ -803,7 +803,7 @@ fun DigitalSaathiPublicApp() {
                         busy = true
                         try {
                             val doc = PdfDocument()
-                            val lines = utilityText.split("\\n")
+                            val lines = utilityText.split('\n')
                             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 12f }
                             var pageNo = 1
                             var page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNo).create())
