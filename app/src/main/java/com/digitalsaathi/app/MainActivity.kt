@@ -137,7 +137,6 @@ fun DigitalSaathiPublicApp() {
     var idRole by remember { mutableStateOf("") }
     var idOrg by remember { mutableStateOf("") }
     var idNumber by remember { mutableStateOf("") }
-    var scannerBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var bgBusy by remember { mutableStateOf(false) }
     var bgChoice by remember { mutableStateOf("Transparent") }
     var bgCustomHex by remember { mutableStateOf("#FFFFFF") }
@@ -240,16 +239,21 @@ fun DigitalSaathiPublicApp() {
 
     val barcodeImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
+            var bmp: Bitmap? = null
             try {
-                val bmp = context.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) } ?: error("फोटो नहीं खुली")
+                bmp = readBitmap(uri)
                 val pixels = IntArray(bmp.width * bmp.height)
                 bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
                 val source = RGBLuminanceSource(bmp.width, bmp.height, pixels)
                 val result = MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(source)))
                 scanResult = result.text
                 message = "कोड सफलतापूर्वक पढ़ लिया गया।"
-                bmp.recycle()
-            } catch (e: Exception) { scanResult = ""; message = "इस फोटो में QR/Barcode नहीं पढ़ पाया: ${e.localizedMessage ?: "त्रुटि"}" }
+            } catch (e: Exception) {
+                scanResult = ""
+                message = "इस फोटो में QR/Barcode नहीं पढ़ पाया: ${e.localizedMessage ?: "त्रुटि"}"
+            } finally {
+                bmp?.recycle()
+            }
         }
     }
     val documentScannerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -265,10 +269,6 @@ fun DigitalSaathiPublicApp() {
                 }catch(e:Exception){message="स्कैन PDF सेव नहीं हुई: ${e.localizedMessage ?: "त्रुटि"}"}
             } else message="स्कैन पूरा हुआ, लेकिन PDF परिणाम नहीं मिला।"
         } else if(result.resultCode==Activity.RESULT_CANCELED) message="स्कैन रद्द किया गया।"
-    }
-    val cameraPreviewLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
-        scannerBitmap = bmp
-        if (bmp != null) message = "कैमरा फोटो मिल गई। अब PDF में सेव कर सकते हैं।"
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
         uris.forEach(::keep)
