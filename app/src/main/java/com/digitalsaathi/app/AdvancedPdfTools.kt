@@ -45,7 +45,10 @@ object AdvancedPdfTools {
 
     fun rotate(source: PDDocument, pageIndexes: List<Int>, degrees: Int, output: File) {
         require(degrees % 90 == 0) { "Rotation must be 90 degree steps" }
-        pageIndexes.forEach { index ->
+        require(pageIndexes.isNotEmpty()) { "Select at least one page" }
+        val indexes = pageIndexes.distinct()
+        require(indexes.all { it in 0 until source.numberOfPages }) { "Invalid page number" }
+        indexes.forEach { index ->
             val page = source.getPage(index)
             page.rotation = (page.rotation + degrees + 360) % 360
         }
@@ -53,11 +56,11 @@ object AdvancedPdfTools {
     }
 
     fun deletePages(source: PDDocument, pageIndexes: List<Int>, output: File) {
-        require(source.numberOfPages - pageIndexes.distinct().size >= 1) { "At least one page must remain" }
-        pageIndexes.distinct().sortedDescending().forEach { index ->
-            require(index in 0 until source.numberOfPages) { "Invalid page number" }
-            source.removePage(index)
-        }
+        require(pageIndexes.isNotEmpty()) { "Select at least one page" }
+        val indexes = pageIndexes.distinct()
+        require(indexes.all { it in 0 until source.numberOfPages }) { "Invalid page number" }
+        require(source.numberOfPages - indexes.size >= 1) { "At least one page must remain" }
+        indexes.sortedDescending().forEach { source.removePage(it) }
         source.save(output)
     }
 
