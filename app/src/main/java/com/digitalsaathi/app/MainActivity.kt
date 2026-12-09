@@ -899,7 +899,15 @@ fun DigitalSaathiPublicApp() {
                         if(uri==null||bgBusy){message="पहले फोटो चुनें";return@Button}
                         bgBusy=true
                         try {
-                            val original=readBitmap(uri)
+                            var original=readBitmap(uri)
+                            // Keep the full-resolution mask/compositing buffers within a safe phone-memory budget.
+                            val outputMaxSide=2048
+                            val outputScale=minOf(1f,outputMaxSide.toFloat()/maxOf(original.width,original.height))
+                            if(outputScale<1f) {
+                                val bounded=Bitmap.createScaledBitmap(original,(original.width*outputScale).toInt().coerceAtLeast(1),(original.height*outputScale).toInt().coerceAtLeast(1),true)
+                                original.recycle()
+                                original=bounded
+                            }
                             val maxSide=1024
                             val scale=minOf(1f,maxSide.toFloat()/maxOf(original.width,original.height))
                             val inputBitmap=if(scale<1f) Bitmap.createScaledBitmap(original,(original.width*scale).toInt().coerceAtLeast(1),(original.height*scale).toInt().coerceAtLeast(1),true) else original
