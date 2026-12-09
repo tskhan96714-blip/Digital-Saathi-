@@ -10,8 +10,8 @@ class PassportSheetLayoutTest {
         val widthPx = (35 * 300f / 25.4f).toInt()
         val heightPx = (45 * 300f / 25.4f).toInt()
         val grid = PassportSheetLayout.calculate(widthPx, heightPx, 6)
-        assertEquals(6, grid.columns * grid.rows - (grid.columns * grid.rows - 6))
-        assertEquals(6, grid.columns * 3) // 2 columns × 3 rows
+        assertEquals(2, grid.columns)
+        assertEquals(3, grid.rows)
         assertEquals(widthPx * grid.columns + PassportSheetLayout.GAP * (grid.columns - 1), grid.totalWidth)
         assertEquals(heightPx * grid.rows + PassportSheetLayout.GAP * (grid.rows - 1), grid.totalHeight)
         assertEquals((PassportSheetLayout.SHEET_WIDTH - grid.totalWidth) / 2, grid.startX)
