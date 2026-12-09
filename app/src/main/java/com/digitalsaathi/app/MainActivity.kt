@@ -1142,25 +1142,16 @@ fun DigitalSaathiPublicApp() {
                             if (src.width.toFloat() / src.height > ratio) { cropH = src.height; cropW = (cropH * ratio).toInt() } else { cropW = src.width; cropH = (cropW / ratio).toInt() }
                             val cropped = Bitmap.createBitmap(src, (src.width-cropW)/2, (src.height-cropH)/2, cropW, cropH)
                             val portrait = Bitmap.createScaledBitmap(cropped, pxW, pxH, true)
-                            val sheet = Bitmap.createBitmap(1200, 1800, Bitmap.Config.ARGB_8888)
+                            val grid = PassportSheetLayout.calculate(pxW, pxH, copies)
+                            val count = copies
+                            val sheet = Bitmap.createBitmap(PassportSheetLayout.SHEET_WIDTH, PassportSheetLayout.SHEET_HEIGHT, Bitmap.Config.ARGB_8888)
                             val canvas = Canvas(sheet)
                             canvas.drawColor(android.graphics.Color.WHITE)
-                            val margin = 35
-                            val gap = 18
-                            val cols = ((1200 - margin*2 + gap) / (pxW + gap)).coerceAtLeast(1)
-                            val rows = ((1800 - margin*2 + gap) / (pxH + gap)).coerceAtLeast(1)
-                            val count = copies.coerceAtMost((cols * rows).coerceAtMost(12))
-                            val sw = minOf(pxW, (1200-margin*2-(cols-1)*gap)/cols)
-                            val sh = minOf(pxH, (1800-margin*2-(rows-1)*gap)/rows)
-                            val usedCols = minOf(cols,count)
-                            val totalW = usedCols*sw+(usedCols-1)*gap
-                            val totalRows = (count+cols-1)/cols
-                            val totalH = totalRows*sh+(totalRows-1)*gap
                             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                             repeat(count) { i ->
-                                val x=(1200-totalW)/2+(i%cols)*(sw+gap)
-                                val y=(1800-totalH)/2+(i/cols)*(sh+gap)
-                                canvas.drawBitmap(portrait,null,android.graphics.Rect(x,y,x+sw,y+sh),paint)
+                                val x = grid.startX + (i % grid.columns) * (pxW + PassportSheetLayout.GAP)
+                                val y = grid.startY + (i / grid.columns) * (pxH + PassportSheetLayout.GAP)
+                                canvas.drawBitmap(portrait, null, android.graphics.Rect(x, y, x + pxW, y + pxH), paint)
                             }
                             val pdf=PdfDocument()
                             val page=pdf.startPage(PdfDocument.PageInfo.Builder(288,432,1).create())
