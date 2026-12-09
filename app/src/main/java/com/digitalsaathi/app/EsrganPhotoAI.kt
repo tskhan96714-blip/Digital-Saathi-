@@ -19,6 +19,8 @@ object EsrganPhotoAI {
     fun ensureModel(context: Context): File {
         val target = File(context.filesDir, MODEL_NAME)
         if (target.exists() && target.length() > 1_000_000L) return target
+        val temporary = File(context.filesDir, "$MODEL_NAME.part")
+        temporary.delete()
         val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 30000
             readTimeout = 120000
@@ -27,7 +29,7 @@ object EsrganPhotoAI {
         }
         try {
             connection.connect()
-            if (connection.responseCode !in 200..299) throw IllegalStateException("मॉडल डाउनलोड नहीं हुआ (\${connection.responseCode})")
+            if (connection.responseCode !in 200..299) throw IllegalStateException("मॉडल डाउनलोड नहीं हुआ (HTTP ${connection.responseCode})")
             GZIPInputStream(BufferedInputStream(connection.inputStream)).use { input ->
                 var found = false
                 while (true) {
@@ -41,9 +43,11 @@ object EsrganPhotoAI {
                     if (got < 512 || header.all { it.toInt() == 0 }) break
                     val name = String(header, 0, 100).trim('\u0000', ' ')
                     val sizeText = String(header, 124, 12).trim('\u0000', ' ', '\n')
-                    val size = sizeText.toLongOrNull(8) ?: 0L
+                    val size = sizeText.toLongOrNull(8)
+                        ?: throw IllegalStateException("AI मॉडल archive का format गलत है")
+                    if (size < 0L || size > 2_000_000_000L) throw IllegalStateException("AI मॉडल archive में file size गलत है")
                     if (name.endsWith(".tflite")) {
-                        FileOutputStream(target).use { out ->
+                        FileOutputStream(temporary).use { out ->
                             val buffer = ByteArray(8192)
                             var remaining = size
                             while (remaining > 0) {
@@ -66,11 +70,23 @@ object EsrganPhotoAI {
                         }
                     }
                 }
-                if (!found || target.length() < 1_000_000L) {
-                    target.delete()
-                    throw IllegalStateException("डाउनलोड में TFLite मॉडल नहीं मिला")
+                if (!found || temporary.length() < 1_000_000L) {
+                    throw IllegalStateException("डाउनलोड में वैध TFLite मॉडल नहीं मिला")
                 }
             }
+            if (target.exists()) target.delete()
+            if (!temporary.renameTo(target)) {
+                temporary.copyTo(target, overwrite = true)
+                temporary.delete()
+            }
+            if (target.length() < 1_000_000L) {
+                target.delete()
+                throw IllegalStateException("AI मॉडल फोन में सेव नहीं हो पाया")
+            }
+        } catch (e: Exception) {
+            temporary.delete()
+            if (!target.exists() || target.length() < 1_000_000L) target.delete()
+            throw IllegalStateException(e.localizedMessage ?: "AI मॉडल डाउनलोड नहीं हो पाया। इंटरनेट जाँचें।", e)
         } finally { connection.disconnect() }
         return target
     }
