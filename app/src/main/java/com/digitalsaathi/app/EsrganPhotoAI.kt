@@ -77,6 +77,9 @@ object EsrganPhotoAI {
 
     fun upscale(context: Context, source: Bitmap, scale: Int, enhance: Boolean = false): Bitmap {
         require(scale == 2 || scale == 4)
+        require(source.width > 0 && source.height > 0)
+        require(maxOf(source.width, source.height) <= 512) { "AI Enhance के लिए छोटी फोटो चुनें (अधिकतम 512px बड़ा किनारा)।" }
+        require(source.width.toLong() * source.height.toLong() <= 1_125_000L) { "फोटो बहुत बड़ी है। छोटी फोटो चुनें।" }
         val model = ensureModel(context)
         val interpreter = Interpreter(model)
         try {
@@ -91,8 +94,18 @@ object EsrganPhotoAI {
                     val cropW = minOf(50, source.width - left)
                     val cropH = minOf(50, source.height - top)
                     val crop = Bitmap.createBitmap(source, left, top, cropW, cropH)
-                    val resized = Bitmap.createScaledBitmap(crop, 50, 50, true)
-                    resized.getPixels(pixels, 0, 50, 0, 0, 50, 50)
+                    val padded = Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888)
+                    val tileCanvas = android.graphics.Canvas(padded)
+                    val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
+                    tileCanvas.drawColor(Color.BLACK)
+                    tileCanvas.drawBitmap(crop, null, android.graphics.Rect(0, 0, cropW, cropH), paint)
+                    if (cropW < 50) tileCanvas.drawBitmap(crop,
+                        android.graphics.Rect(cropW - 1, 0, cropW, cropH),
+                        android.graphics.Rect(cropW, 0, 50, cropH), paint)
+                    if (cropH < 50) tileCanvas.drawBitmap(padded,
+                        android.graphics.Rect(0, cropH - 1, 50, cropH),
+                        android.graphics.Rect(0, cropH, 50, 50), paint)
+                    padded.getPixels(pixels, 0, 50, 0, 0, 50, 50)
                     for (y in 0 until 50) for (x in 0 until 50) {
                         val c = pixels[y * 50 + x]
                         input[0][y][x][0] = Color.red(c).toFloat()
@@ -109,7 +122,7 @@ object EsrganPhotoAI {
                     val valid = Bitmap.createBitmap(tile, 0, 0, cropW * 4, cropH * 4)
                     android.graphics.Canvas(result).drawBitmap(valid, (left * 4).toFloat(), (top * 4).toFloat(), null)
                     crop.recycle()
-                    resized.recycle()
+                    padded.recycle()
                     tile.recycle()
                     valid.recycle()
                     left += cropW
