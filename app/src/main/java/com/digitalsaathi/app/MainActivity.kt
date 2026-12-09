@@ -149,9 +149,31 @@ fun DigitalSaathiPublicApp() {
     fun keep(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
     }
+    // Decode large camera/gallery images with a bounded working resolution to avoid
+    // OutOfMemoryError on mid-range phones. Keeps aspect ratio and EXIF-independent pixels.
     fun readBitmap(uri: Uri): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri).use { input ->
+            BitmapFactory.decodeStream(input, null, bounds)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IllegalArgumentException("फोटो का आकार पढ़ा नहीं जा सका")
+        }
+        val maxSide = 4096
+        val maxPixels = 12_000_000L
+        var sample = 1
+        while (bounds.outWidth.toLong() / sample > maxSide ||
+            bounds.outHeight.toLong() / sample > maxSide ||
+            (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > maxPixels) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
         return context.contentResolver.openInputStream(uri).use { input ->
-            BitmapFactory.decodeStream(input) ?: throw IllegalArgumentException("फोटो नहीं खुली")
+            BitmapFactory.decodeStream(input, null, options)
+                ?: throw IllegalArgumentException("फोटो नहीं खुली")
         }
     }
     fun fileUri(file: File): Uri = FileProvider.getUriForFile(context, context.packageName + ".provider", file)
