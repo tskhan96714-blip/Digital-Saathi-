@@ -68,7 +68,7 @@ async def to_xlsx(file:UploadFile=File(...)):
 async def office_to_pdf(file:UploadFile=File(...)):
  p,n=await save(file); od=TMP/(Path(p).stem+"-out"); od.mkdir(exist_ok=True)
  try:
-  cmd(["libreoffice","--headless","--convert-to","pdf","--outdir",str(od),p]); o=od/(Path(n).stem+".pdf")
+  cmd(["libreoffice","--headless","--convert-to","pdf","--outdir",str(od),p]); o=od/(Path(p).stem+".pdf")
   if not o.exists(): raise HTTPException(422,"Office conversion failed")
   return send(str(o),Path(n).stem+".pdf","application/pdf")
  finally: rm(p)
