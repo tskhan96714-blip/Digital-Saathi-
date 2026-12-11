@@ -1,4 +1,4 @@
-import os,tempfile,subprocess,shutil,json,zipfile,re
+import os,tempfile,subprocess,shutil,json,zipfile,re\nimport xml.etree.ElementTree as ET
 from pathlib import Path
 from fastapi import FastAPI,UploadFile,File,Form,HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -51,6 +51,20 @@ def force_word2007_compat(docx_path):
  except Exception:
   rm(str(tmp))
   raise
+def validate_docx_package(docx_path):
+ # Validate the DOCX ZIP package and every XML part before offering it.
+ try:
+  with zipfile.ZipFile(docx_path,"r") as z:
+   bad=z.testzip()
+   if bad: raise ValueError("Corrupt DOCX package entry: "+bad)
+   names=set(z.namelist())
+   required={"[Content_Types].xml","_rels/.rels","word/document.xml","word/_rels/document.xml.rels"}
+   if not required.issubset(names): raise ValueError("Required DOCX package parts are missing")
+   for name in names:
+    if name.endswith((".xml",".rels")):
+     ET.fromstring(z.read(name))
+ except Exception as e:
+  raise HTTPException(422,"DOCX compatibility validation failed: "+str(e))
 def pdf(p):
  try:
   d=fitz.open(p)
