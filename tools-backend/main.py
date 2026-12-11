@@ -92,6 +92,7 @@ async def to_docx(file:UploadFile=File(...)):
   cmd(["libreoffice","-env:UserInstallation="+profile,"--headless","--convert-to","docx:Office Open XML Text","--outdir",str(outdir),str(odt)])
   if not final.exists() or final.stat().st_size<500: raise HTTPException(422,"Final DOCX generation failed")
   force_word2007_compat(final)
+  validate_docx_package(final)
   return FileResponse(str(final),filename=Path(n).stem+".docx",media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",background=BackgroundTask(shutil.rmtree,work,ignore_errors=True))
  except:
   shutil.rmtree(work,ignore_errors=True)
