@@ -43,7 +43,7 @@ def force_word2007_compat(docx_path):
     data=zin.read(item.filename)
     if item.filename=="word/settings.xml":
      xml=data.decode("utf-8")
-     xml=re.sub(r'(<w:compatSetting\b(?=[^>]*\bw:name="compatibilityMode")[^>]*\bw:val=")15(")[^>]*/>',r'\g<1>12\2',xml)
+     xml=re.sub(r'(<w:compatSetting\b(?=[^>]*\bw:name="compatibilityMode")[^>]*\bw:val=")15(")',r'\g<1>12\2',xml)
      xml=re.sub(r'<w:compatSetting\b(?=[^>]*\bw:name="(?:useWord2013TrackBottomHyphenation|allowHyphenationAtTrackBottom)")[^>]*/>','',xml)
      data=xml.encode("utf-8")
     zout.writestr(item,data)
