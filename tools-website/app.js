@@ -56,7 +56,8 @@ function openTool(id){
 }
 $("closeWorkspace").onclick=()=>$("workspace").classList.add("hidden");
 $("search").addEventListener("input",render);
-$("backendUrl").addEventListener("change",e=>localStorage.setItem("ds_backend_url",e.target.value.trim().replace(/\/+$/,"")));\n$("fileInput").addEventListener("change",e=>{files=[...e.target.files];$("fileList").textContent=files.map(f=>f.name+" ("+(f.size/1024/1024).toFixed(2)+" MB)").join(" • ");$("runTool").disabled=!files.length});
+$("backendUrl").addEventListener("change",e=>{let v=e.target.value.trim();while(v.endsWith("/"))v=v.slice(0,-1);localStorage.setItem("ds_backend_url",v);});
+$("fileInput").addEventListener("change",e=>{files=[...e.target.files];$("fileList").textContent=files.map(f=>f.name+" ("+(f.size/1024/1024).toFixed(2)+" MB)").join(" • ");$("runTool").disabled=!files.length});
 $("secondFile").addEventListener("change",e=>{second=e.target.files[0]||null});
 function parsePages(s,total){
  if(!s.trim())throw Error("पेज नंबर या रेंज लिखें।");
