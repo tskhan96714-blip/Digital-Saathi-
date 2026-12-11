@@ -43,7 +43,7 @@ def make_word2007_docx(pdf_path, output_path):
 
  cv = Converter(pdf_path)
  try:
-  cv.convert(output_path, multi_processing=False)
+  cv.convert(str(output_path))
  finally:
   cv.close()
 
