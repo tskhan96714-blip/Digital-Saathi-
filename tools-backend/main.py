@@ -35,35 +35,54 @@ def cmd(args):
  except subprocess.TimeoutExpired: raise HTTPException(408,"Processing timeout")
  if r.returncode: raise HTTPException(422,(r.stderr or r.stdout)[-1500:])
 def make_word2007_docx(pdf_path, output_path):
- # Build a conservative DOCX directly; avoid LibreOffice DOCX->ODT->DOCX.
- from docx import Document
- from docx.shared import Pt
- from docx.oxml import OxmlElement
- from docx.oxml.ns import qn
- source=fitz.open(pdf_path)
- doc=Document()
- normal=doc.styles["Normal"]
- normal.font.name="Arial"
- normal.font.size=Pt(10)
- rpr=normal.element.get_or_add_rPr()
- rfonts=rpr.rFonts
- if rfonts is None:
-  rfonts=OxmlElement("w:rFonts")
-  rpr.insert(0,rfonts)
- rfonts.set(qn("w:ascii"),"Arial")
- rfonts.set(qn("w:hAnsi"),"Arial")
- rfonts.set(qn("w:eastAsia"),"Mangal")
- rfonts.set(qn("w:cs"),"Mangal")
- for page_no,page in enumerate(source,1):
-  if page_no>1: doc.add_page_break()
-  text=page.get_text("text",sort=True)
-  if not text.strip():
-   doc.add_paragraph("[इस पेज पर चयन योग्य टेक्स्ट नहीं मिला। स्कैन PDF के लिए OCR चलाएँ।]")
-   continue
-  for line in text.splitlines():
-   doc.add_paragraph(line if line.strip() else "")
- source.close()
- doc.save(output_path)
+ # Preserve page layout, tables, images and text using pdf2docx.
+ # Then remove Office 2010+ extension metadata for legacy Word compatibility.
+ from pdf2docx import Converter
+ import tempfile
+ from lxml import etree
+
+ cv = Converter(pdf_path)
+ try:
+  cv.convert(output_path, multi_processing=False)
+ finally:
+  cv.close()
+
+ # Word 2007 is more reliable when unsupported w14 metadata is stripped.
+ tmp = str(output_path) + ".compat"
+ ns = {
+  "w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+  "w14": "http://schemas.microsoft.com/office/word/2010/wordml",
+  "mc": "http://schemas.openxmlformats.org/markup-compatibility/2006",
+ }
+ etree.register_namespace("w", ns["w"])
+ etree.register_namespace("r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
+ etree.register_namespace("a", "http://schemas.openxmlformats.org/drawingml/2006/main")
+ etree.register_namespace("wp", "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing")
+ etree.register_namespace("pic", "http://schemas.openxmlformats.org/drawingml/2006/picture")
+ etree.register_namespace("v", "urn:schemas-microsoft-com:vml")
+ etree.register_namespace("o", "urn:schemas-microsoft-com:office:office")
+ etree.register_namespace("m", "http://schemas.openxmlformats.org/officeDocument/2006/math")
+ etree.register_namespace("r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
+
+ with zipfile.ZipFile(output_path, "r") as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+  for item in zin.infolist():
+   data = zin.read(item.filename)
+   if item.filename.endswith((".xml", ".rels")):
+    try:
+     root = etree.fromstring(data)
+     # Remove Word 2010 extension attributes/elements and MC declarations.
+     for node in root.iter():
+      for attr in list(node.attrib):
+       if attr.startswith("{"+ns["w14"]+"}") or attr == "{"+ns["mc"]+"}Ignorable":
+        del node.attrib[attr]
+      for child in list(node):
+       if child.tag.startswith("{"+ns["w14"]+"}"):
+        node.remove(child)
+     data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+    except Exception as exc:
+     raise ValueError("DOCX XML compatibility cleanup failed for "+item.filename+": "+str(exc))
+   zout.writestr(item, data)
+ os.replace(tmp, output_path)
  validate_docx_package(output_path)
 def validate_docx_package(docx_path):
  try:
