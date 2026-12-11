@@ -1,4 +1,4 @@
-import os,tempfile,subprocess,shutil,json
+import os,tempfile,subprocess,shutil,json,zipfile,re
 from pathlib import Path
 from fastapi import FastAPI,UploadFile,File,Form,HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,6 +33,25 @@ def cmd(args):
  except FileNotFoundError: raise HTTPException(503,"Required server engine is missing: "+args[0])
  except subprocess.TimeoutExpired: raise HTTPException(408,"Processing timeout")
  if r.returncode: raise HTTPException(422,(r.stderr or r.stdout)[-1500:])
+def force_word2007_compat(docx_path):
+ # Word 2007 is Office 12. LibreOffice currently writes compatibilityMode=15
+ # (Word 2013) and Word-2013-only compatibility flags; downgrade the settings
+ # while preserving the rest of the DOCX package and its images/relationships.
+ src=Path(docx_path); tmp=src.with_suffix(".word2007.tmp")
+ try:
+  with zipfile.ZipFile(src,"r") as zin, zipfile.ZipFile(tmp,"w",zipfile.ZIP_DEFLATED) as zout:
+   for item in zin.infolist():
+    data=zin.read(item.filename)
+    if item.filename=="word/settings.xml":
+     xml=data.decode("utf-8")
+     xml=re.sub(r'(<w:compatSetting\\b(?=[^>]*\\bw:name="compatibilityMode")(?=[^>]*\\bw:val="))15(")[^>]*/>',r'\\g<1>12\\2',xml)
+     xml=re.sub(r'<w:compatSetting\\b(?=[^>]*\\bw:name="(?:useWord2013TrackBottomHyphenation|allowHyphenationAtTrackBottom)")[^>]*/>','',xml)
+     data=xml.encode("utf-8")
+    zout.writestr(item,data)
+  os.replace(tmp,src)
+ except Exception:
+  rm(str(tmp))
+  raise
 def pdf(p):
  try:
   d=fitz.open(p)
@@ -59,6 +78,7 @@ async def to_docx(file:UploadFile=File(...)):
   if not odt.exists(): raise HTTPException(422,"DOCX intermediate conversion failed")
   cmd(["libreoffice","-env:UserInstallation="+profile,"--headless","--convert-to","docx:Office Open XML Text","--outdir",str(outdir),str(odt)])
   if not final.exists() or final.stat().st_size<500: raise HTTPException(422,"Final DOCX generation failed")
+  force_word2007_compat(final)
   return FileResponse(str(final),filename=Path(n).stem+".docx",media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",background=BackgroundTask(shutil.rmtree,work,ignore_errors=True))
  except:
   shutil.rmtree(work,ignore_errors=True)
