@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: digital-saathi-processing
+    runtime: docker
+    plan: free
+    dockerfilePath: ./tools-backend/Dockerfile
+    dockerContext: ./tools-backend
+    healthCheckPath: /health
+    envVars:
+      - key: MAX_UPLOAD_MB
+        value: "15"
+      - key: CORS_ORIGINS
+        value: https://tskhan96714-blip.github.io
