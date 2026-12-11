@@ -53,10 +53,12 @@ async def to_docx(file:UploadFile=File(...)):
   # Re-save through LibreOffice to normalize OOXML for older Microsoft Word versions.
   cmd(["libreoffice","-env:UserInstallation=file:///tmp/lo-docx-"+stem,"--headless","--convert-to","docx","--outdir",str(normdir),raw])
   if not Path(normalized).exists(): raise HTTPException(422,"DOCX compatibility conversion failed")
-  return send(normalized,Path(n).stem+".docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+  return FileResponse(normalized,filename=Path(n).stem+".docx",media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",background=BackgroundTask(shutil.rmtree,normdir,ignore_errors=True))
+ except:
+  shutil.rmtree(normdir,ignore_errors=True)
+  raise
  finally:
   rm(p); rm(raw)
-  shutil.rmtree(normdir,ignore_errors=True)
 @app.post("/convert/pdf-to-xlsx")
 async def to_xlsx(file:UploadFile=File(...)):
  p,n=await save(file); pdf(p); o=str(TMP/(Path(p).stem+".xlsx"))
