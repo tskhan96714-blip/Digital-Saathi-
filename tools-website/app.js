@@ -51,7 +51,7 @@ function openTool(id){
  $("options").placeholder=hints[id]||"";$("options").value="";
  $("extraOptions").classList.toggle("hidden",id!=="metadata");
  $("author").value="";
- $("backendSecretWrap").classList.toggle("hidden",!["protect","unlock","redact"].includes(id));$("backendSecret").value="";$("backendUrl").value=localStorage.getItem("ds_backend_url")||"";$("runTool").disabled=false;$("status").textContent=active[5]==="ready"?"फाइल चुनें और विकल्प भरकर टूल चलाएँ।":"Backend URL सेट करें; सर्वर deploy होना जरूरी है।";
+ $("backendSecretWrap").classList.toggle("hidden",!["protect","unlock","redact"].includes(id));$("backendSecret").value="";$("backendUrl").value=localStorage.getItem("ds_backend_url")||"https://digital-saathi-w5h5.onrender.com";$("runTool").disabled=false;$("status").textContent=active[5]==="ready"?"फाइल चुनें और विकल्प भरकर टूल चलाएँ।":"Backend URL सेट करें; सर्वर deploy होना जरूरी है।";
  $("downloads").innerHTML="";$("workspace").scrollIntoView({behavior:"smooth"});
 }
 $("closeWorkspace").onclick=()=>$("workspace").classList.add("hidden");
