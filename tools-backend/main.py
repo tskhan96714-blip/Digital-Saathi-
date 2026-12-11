@@ -34,36 +34,47 @@ def cmd(args):
  except FileNotFoundError: raise HTTPException(503,"Required server engine is missing: "+args[0])
  except subprocess.TimeoutExpired: raise HTTPException(408,"Processing timeout")
  if r.returncode: raise HTTPException(422,(r.stderr or r.stdout)[-1500:])
-def force_word2007_compat(docx_path):
- # Word 2007 is Office 12. LibreOffice writes compatibilityMode=15
- # (Word 2013); downgrade the setting and remove Word-2013-only flags.
- src=Path(docx_path); tmp=src.with_suffix(".word2007.tmp")
- try:
-  with zipfile.ZipFile(src,"r") as zin, zipfile.ZipFile(tmp,"w",zipfile.ZIP_DEFLATED) as zout:
-   for item in zin.infolist():
-    data=zin.read(item.filename)
-    if item.filename=="word/settings.xml":
-     xml=data.decode("utf-8")
-     xml=re.sub(r'(<w:compatSetting\b(?=[^>]*\bw:name="compatibilityMode")[^>]*\bw:val=")15(")',r'\g<1>12\2',xml)
-     xml=re.sub(r'<w:compatSetting\b(?=[^>]*\bw:name="(?:useWord2013TrackBottomHyphenation|allowHyphenationAtTrackBottom)")[^>]*/>','',xml)
-     data=xml.encode("utf-8")
-    zout.writestr(item,data)
-  os.replace(tmp,src)
- except Exception:
-  rm(str(tmp))
-  raise
+def make_word2007_docx(pdf_path, output_path):
+ # Build a conservative DOCX directly; avoid LibreOffice DOCX->ODT->DOCX.
+ from docx import Document
+ from docx.shared import Pt
+ from docx.oxml import OxmlElement
+ from docx.oxml.ns import qn
+ source=fitz.open(pdf_path)
+ doc=Document()
+ normal=doc.styles["Normal"]
+ normal.font.name="Arial"
+ normal.font.size=Pt(10)
+ rpr=normal.element.get_or_add_rPr()
+ rfonts=rpr.rFonts
+ if rfonts is None:
+  rfonts=OxmlElement("w:rFonts")
+  rpr.insert(0,rfonts)
+ rfonts.set(qn("w:ascii"),"Arial")
+ rfonts.set(qn("w:hAnsi"),"Arial")
+ rfonts.set(qn("w:eastAsia"),"Mangal")
+ rfonts.set(qn("w:cs"),"Mangal")
+ for page_no,page in enumerate(source,1):
+  if page_no>1: doc.add_page_break()
+  text=page.get_text("text",sort=True)
+  if not text.strip():
+   doc.add_paragraph("[इस पेज पर चयन योग्य टेक्स्ट नहीं मिला। स्कैन PDF के लिए OCR चलाएँ।]")
+   continue
+  for line in text.splitlines():
+   doc.add_paragraph(line if line.strip() else "")
+ source.close()
+ doc.save(output_path)
+ validate_docx_package(output_path)
 def validate_docx_package(docx_path):
- # Validate the DOCX ZIP package and every XML part before offering it.
  try:
   with zipfile.ZipFile(docx_path,"r") as z:
    bad=z.testzip()
    if bad: raise ValueError("Corrupt DOCX package entry: "+bad)
    names=set(z.namelist())
-   required={"[Content_Types].xml","_rels/.rels","word/document.xml","word/_rels/document.xml.rels"}
+   required={"[Content_Types].xml","_rels/.rels","word/document.xml","word/styles.xml","word/_rels/document.xml.rels"}
    if not required.issubset(names): raise ValueError("Required DOCX package parts are missing")
    for name in names:
-    if name.endswith((".xml",".rels")):
-     ET.fromstring(z.read(name))
+    if name.endswith((".xml",".rels")): ET.fromstring(z.read(name))
  except Exception as e:
   raise HTTPException(422,"DOCX compatibility validation failed: "+str(e))
 def pdf(p):
@@ -80,26 +91,15 @@ def health(): return {"status":"ok","engines":{x:bool(shutil.which(x)) for x in 
 async def to_docx(file:UploadFile=File(...)):
  p,n=await save(file); pdf(p)
  work=Path(tempfile.mkdtemp(prefix="docx-",dir=TMP))
- raw=work/"source.docx"; odtdir=work/"odt"; outdir=work/"out"
- odtdir.mkdir(); outdir.mkdir()
- odt=odtdir/"source.odt"; final=outdir/"source.docx"
- profile="file:///tmp/lo-docx-"+work.name
+ final=work/"converted.docx"
  try:
-  c=Converter(p); c.convert(str(raw)); c.close()
-  # Force a real LibreOffice round-trip through ODT; a DOCX-to-DOCX
-  # conversion can be treated as a no-op by LibreOffice.
-  cmd(["libreoffice","-env:UserInstallation="+profile,"--headless","--convert-to","odt","--outdir",str(odtdir),str(raw)])
-  if not odt.exists(): raise HTTPException(422,"DOCX intermediate conversion failed")
-  cmd(["libreoffice","-env:UserInstallation="+profile,"--headless","--convert-to","docx:Office Open XML Text","--outdir",str(outdir),str(odt)])
-  if not final.exists() or final.stat().st_size<500: raise HTTPException(422,"Final DOCX generation failed")
-  force_word2007_compat(final)
-  validate_docx_package(final)
+  make_word2007_docx(p,final)
+  if not final.exists() or final.stat().st_size<500: raise HTTPException(422,"DOCX generation failed")
   return FileResponse(str(final),filename=Path(n).stem+".docx",media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",background=BackgroundTask(shutil.rmtree,work,ignore_errors=True))
  except:
   shutil.rmtree(work,ignore_errors=True)
   raise
- finally:
-  rm(p)
+ finally: rm(p)
 @app.post("/convert/pdf-to-xlsx")
 async def to_xlsx(file:UploadFile=File(...)):
  p,n=await save(file); pdf(p); o=str(TMP/(Path(p).stem+".xlsx"))
