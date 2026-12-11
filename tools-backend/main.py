@@ -34,9 +34,8 @@ def cmd(args):
  except subprocess.TimeoutExpired: raise HTTPException(408,"Processing timeout")
  if r.returncode: raise HTTPException(422,(r.stderr or r.stdout)[-1500:])
 def force_word2007_compat(docx_path):
- # Word 2007 is Office 12. LibreOffice currently writes compatibilityMode=15
- # (Word 2013) and Word-2013-only compatibility flags; downgrade the settings
- # while preserving the rest of the DOCX package and its images/relationships.
+ # Word 2007 is Office 12. LibreOffice writes compatibilityMode=15
+ # (Word 2013); downgrade the setting and remove Word-2013-only flags.
  src=Path(docx_path); tmp=src.with_suffix(".word2007.tmp")
  try:
   with zipfile.ZipFile(src,"r") as zin, zipfile.ZipFile(tmp,"w",zipfile.ZIP_DEFLATED) as zout:
@@ -44,8 +43,8 @@ def force_word2007_compat(docx_path):
     data=zin.read(item.filename)
     if item.filename=="word/settings.xml":
      xml=data.decode("utf-8")
-     xml=re.sub(r'(<w:compatSetting\\b(?=[^>]*\\bw:name="compatibilityMode")(?=[^>]*\\bw:val="))15(")[^>]*/>',r'\\g<1>12\\2',xml)
-     xml=re.sub(r'<w:compatSetting\\b(?=[^>]*\\bw:name="(?:useWord2013TrackBottomHyphenation|allowHyphenationAtTrackBottom)")[^>]*/>','',xml)
+     xml=re.sub(r'(<w:compatSetting\b(?=[^>]*\bw:name="compatibilityMode")(?=[^>]*\bw:val="))15(")[^>]*/>',r'\g<1>12\2',xml)
+     xml=re.sub(r'<w:compatSetting\b(?=[^>]*\bw:name="(?:useWord2013TrackBottomHyphenation|allowHyphenationAtTrackBottom)")[^>]*/>','',xml)
      data=xml.encode("utf-8")
     zout.writestr(item,data)
   os.replace(tmp,src)
