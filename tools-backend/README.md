@@ -21,3 +21,7 @@ Open /docs and /health.
 - /translate (requires LIBRETRANSLATE_URL)
 
 GitHub Pages is static hosting and cannot run this API. Deployment needs a Docker-capable host, adequate memory and disk, HTTPS, rate limits and monitoring. Free hosts may sleep or impose limits; zero-cost always-on processing is not guaranteed. Set CORS_ORIGINS to the exact site origin. Never place provider keys in frontend code. Temporary uploads are deleted after the response. Validate output and test before production use.
+
+
+## Render free deployment
+The repository root includes `render.yaml`. In Render, create a new Blueprint and connect this repository. The free instance sleeps after 15 minutes idle, may restart, and has 512 MB RAM; OCR and LibreOffice can exceed this limit. Treat this as a demo only, not reliable production hosting. After deployment, copy the HTTPS service URL into the Backend Server URL field on the website. Do not upload confidential documents until security and load testing are complete.
