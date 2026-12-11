@@ -45,20 +45,26 @@ def root(): return {"service":"Digital Saathi Processing API","status":"ok","doc
 def health(): return {"status":"ok","engines":{x:bool(shutil.which(x)) for x in ["libreoffice","tesseract","ocrmypdf","qpdf"]}}
 @app.post("/convert/pdf-to-docx")
 async def to_docx(file:UploadFile=File(...)):
- p,n=await save(file); pdf(p); stem=Path(p).stem
- raw=str(TMP/(stem+"-raw.docx")); normdir=TMP/(stem+"-normalized"); normdir.mkdir(exist_ok=True)
- normalized=str(normdir/(stem+"-raw.docx"))
+ p,n=await save(file); pdf(p)
+ work=Path(tempfile.mkdtemp(prefix="docx-",dir=TMP))
+ raw=work/"source.docx"; odtdir=work/"odt"; outdir=work/"out"
+ odtdir.mkdir(); outdir.mkdir()
+ odt=odtdir/"source.odt"; final=outdir/"source.docx"
+ profile="file:///tmp/lo-docx-"+work.name
  try:
-  c=Converter(p); c.convert(raw); c.close()
-  # Re-save through LibreOffice to normalize OOXML for older Microsoft Word versions.
-  cmd(["libreoffice","-env:UserInstallation=file:///tmp/lo-docx-"+stem,"--headless","--convert-to","docx","--outdir",str(normdir),raw])
-  if not Path(normalized).exists(): raise HTTPException(422,"DOCX compatibility conversion failed")
-  return FileResponse(normalized,filename=Path(n).stem+".docx",media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",background=BackgroundTask(shutil.rmtree,normdir,ignore_errors=True))
+  c=Converter(p); c.convert(str(raw)); c.close()
+  # Force a real LibreOffice round-trip through ODT; a DOCX-to-DOCX
+  # conversion can be treated as a no-op by LibreOffice.
+  cmd(["libreoffice","-env:UserInstallation="+profile,"--headless","--convert-to","odt","--outdir",str(odtdir),str(raw)])
+  if not odt.exists(): raise HTTPException(422,"DOCX intermediate conversion failed")
+  cmd(["libreoffice","-env:UserInstallation="+profile,"--headless","--convert-to","docx:Office Open XML Text","--outdir",str(outdir),str(odt)])
+  if not final.exists() or final.stat().st_size<500: raise HTTPException(422,"Final DOCX generation failed")
+  return FileResponse(str(final),filename=Path(n).stem+".docx",media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",background=BackgroundTask(shutil.rmtree,work,ignore_errors=True))
  except:
-  shutil.rmtree(normdir,ignore_errors=True)
+  shutil.rmtree(work,ignore_errors=True)
   raise
  finally:
-  rm(p); rm(raw)
+  rm(p)
 @app.post("/convert/pdf-to-xlsx")
 async def to_xlsx(file:UploadFile=File(...)):
  p,n=await save(file); pdf(p); o=str(TMP/(Path(p).stem+".xlsx"))
