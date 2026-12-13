@@ -108,7 +108,15 @@ def validate_docx_package(docx_path):
    required={"[Content_Types].xml","_rels/.rels","word/document.xml","word/styles.xml","word/_rels/document.xml.rels"}
    if not required.issubset(names): raise ValueError("Required DOCX package parts are missing")
    for name in names:
-    if name.endswith((".xml",".rels")): ET.fromstring(z.read(name))
+    if name.endswith((".xml",".rels")):
+     root=ET.fromstring(z.read(name))
+     wns="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+     if name.startswith("word/"):
+      for node in root.iter():
+       if node.tag in ("{"+wns+"}start","{"+wns+"}end"):
+        raise ValueError("Word 2007-incompatible logical margin element in "+name)
+       if any(k in ("{"+wns+"}start","{"+wns+"}end") for k in node.attrib):
+        raise ValueError("Word 2007-incompatible logical margin attribute in "+name)
  except Exception as e:
   raise HTTPException(422,"DOCX compatibility validation failed: "+str(e))
 def pdf(p):
@@ -120,7 +128,7 @@ def pdf(p):
 @app.get("/")
 def root(): return {"service":"Digital Saathi Processing API","status":"ok","docs":"/docs"}
 @app.get("/health")
-def health(): return {"status":"ok","engines":{x:bool(shutil.which(x)) for x in ["libreoffice","tesseract","ocrmypdf","qpdf"]}}
+def health(): return {"status":"ok","engines":{x:bool(shutil.which(x)) for x in ["libreoffice","tesseract","ocrmypdf","qpdf"]},"providers":{"ai":bool(os.getenv("OPENAI_API_KEY")),"translation":bool(os.getenv("LIBRETRANSLATE_URL"))}}
 @app.post("/convert/pdf-to-docx")
 async def to_docx(file:UploadFile=File(...)):
  p,n=await save(file); pdf(p)
@@ -221,6 +229,7 @@ async def compare_pdfs(file_a:UploadFile=File(...),file_b:UploadFile=File(...)):
    if aa!=bb:
     lines += ["===== PAGE "+str(i+1)+" ====="]
     lines += list(difflib.unified_diff(aa,bb,fromfile="Original",tofile="Compared",lineterm=""))
+  if len(a)!=len(b): lines.append("Page count differs: "+str(len(a))+" vs "+str(len(b)))
   if len(lines)==3: lines.append("No selectable-text differences found. Image-only or visual differences are not detected.")
   Path(out).write_text("\n".join(lines),encoding="utf-8")
   return send(out,"pdf-comparison.txt","text/plain; charset=utf-8")
