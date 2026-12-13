@@ -78,6 +78,21 @@ def make_word2007_docx(pdf_path, output_path):
       for child in list(node):
        if child.tag.startswith("{"+ns["w14"]+"}"):
         node.remove(child)
+      # Word 2007 uses physical left/right table margins. Newer
+      # logical start/end tags can trigger an XML error in Word 2007.
+      if node.tag == "{"+ns["w"]+"}start":
+       node.tag = "{"+ns["w"]+"}left"
+      elif node.tag == "{"+ns["w"]+"}end":
+       node.tag = "{"+ns["w"]+"}right"
+      for attr in list(node.attrib):
+       if attr == "{"+ns["w"]+"}start":
+        node.attrib["{"+ns["w"]+"}left"] = node.attrib.pop(attr)
+       elif attr == "{"+ns["w"]+"}end":
+        node.attrib["{"+ns["w"]+"}right"] = node.attrib.pop(attr)
+      if node.tag in ("{"+ns["w"]+"}jc", "{"+ns["w"]+"}tblJc"):
+       v = "{"+ns["w"]+"}val"
+       if node.get(v) == "start": node.set(v, "left")
+       elif node.get(v) == "end": node.set(v, "right")
      data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
     except Exception as exc:
      raise ValueError("DOCX XML compatibility cleanup failed for "+item.filename+": "+str(exc))
@@ -187,6 +202,30 @@ async def redact(file:UploadFile=File(...),rectangles_json:str=Form(...)):
   d.save(o,garbage=4,deflate=True,clean=True); d.close()
   return send(o,Path(n).stem+"-redacted.pdf","application/pdf")
  finally: rm(p)
+@app.post("/compare")
+async def compare_pdfs(file_a:UploadFile=File(...),file_b:UploadFile=File(...)):
+ import difflib
+ pa,na=await save(file_a); pb,nb=await save(file_b)
+ out=str(TMP/(Path(pa).stem+"-comparison.txt"))
+ try:
+  pdf(pa); pdf(pb)
+  da=fitz.open(pa); db=fitz.open(pb)
+  a=[page.get_text("text").splitlines() for page in da]
+  b=[page.get_text("text").splitlines() for page in db]
+  da.close(); db.close()
+  lines=["DIGITAL SAATHI TOOLS - PDF COMPARISON",na+"  VS  "+nb,""]
+  maxpages=max(len(a),len(b))
+  for i in range(maxpages):
+   aa=a[i] if i<len(a) else []
+   bb=b[i] if i<len(b) else []
+   if aa!=bb:
+    lines += ["===== PAGE "+str(i+1)+" ====="]
+    lines += list(difflib.unified_diff(aa,bb,fromfile="Original",tofile="Compared",lineterm=""))
+  if len(lines)==3: lines.append("No selectable-text differences found. Image-only or visual differences are not detected.")
+  Path(out).write_text("\\n".join(lines),encoding="utf-8")
+  return send(out,"pdf-comparison.txt","text/plain; charset=utf-8")
+ finally:
+  rm(pa); rm(pb)
 @app.post("/compress")
 async def compress(file:UploadFile=File(...)):
  p,n=await save(file); pdf(p); o=str(TMP/(Path(p).stem+"-compressed.pdf"))
