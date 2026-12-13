@@ -222,7 +222,7 @@ async def compare_pdfs(file_a:UploadFile=File(...),file_b:UploadFile=File(...)):
     lines += ["===== PAGE "+str(i+1)+" ====="]
     lines += list(difflib.unified_diff(aa,bb,fromfile="Original",tofile="Compared",lineterm=""))
   if len(lines)==3: lines.append("No selectable-text differences found. Image-only or visual differences are not detected.")
-  Path(out).write_text("\\n".join(lines),encoding="utf-8")
+  Path(out).write_text("\n".join(lines),encoding="utf-8")
   return send(out,"pdf-comparison.txt","text/plain; charset=utf-8")
  finally:
   rm(pa); rm(pb)
